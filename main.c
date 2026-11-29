@@ -2,8 +2,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h> 
+#include <stdint.h> 
 #include <threads.h>
 #include <stdarg.h>
+#include <errno.h>
 #include <unistd.h>
 
 #define ASSERT(condition)                \
@@ -83,6 +85,8 @@ struct vector
   void*  data_ptr;
 };
 
+// NOTE/TODO: the vector might be poorly designed / used.
+// Decide how the data is stored, received, returned - pointer, value, vector-managed, externally-managed.
 struct vector*
 vector_create(size_t single_element_size)
 {
@@ -127,7 +131,7 @@ vector_append(struct vector* self, void* element_ptr)
 void*
 vector_get(struct vector* self, size_t index)
 {
-   ASSERT (index < self->element_count);
+   ASSERT((index == 0 && self->element_count == 0) || index < self->element_count);
    return ((char*)self->data_ptr) + (self->element_size * index);
 }
 
@@ -137,7 +141,6 @@ vector_pop(struct vector* self)
    ASSERT(self->element_count > 0);
    --self->element_count;
 }
-
 
 void
 vector_free(struct vector* self)
@@ -1043,6 +1046,7 @@ struct NodeVariableBind
 struct NodeBinary
 {
    struct Token* token_ptr;
+   struct Operator operator;
    struct Node*  left;
    struct Node*  right;
 };
@@ -1176,6 +1180,25 @@ parser_accept(struct Parser* self, enum TokenKind expected_kind)
    return false;
 }
 
+bool
+parser_accept_one_of(struct Parser* self, enum TokenKind *expected_kinds, size_t count)
+{
+   bool found = false;
+
+   for(size_t i = 0; i < count; i++)
+   {
+      enum TokenKind expected_kind = expected_kinds[i];
+      if(expected_kind == self->current_token->kind)
+      {
+         found = true;
+      }
+   }
+
+   return found;
+}
+
+
+
 // NOTE: add support for:
 // - parenthesized expressions (2 + 2)
 // - negative integers         2 + (-2)
@@ -1189,22 +1212,63 @@ parser_accept(struct Parser* self, enum TokenKind expected_kind)
 struct Node*
 parser_parse_expression(struct Parser* self)
 {
+   struct vector *nodes = vector_create(sizeof(struct Node*));
+   
    for(size_t i = 0; i < self->tokens->element_count; i++)
    {
       struct Node* expr_node = NULL;
 
       parser_assert(self, IntegerLiteral);
-      expr_node = node_create();
-      expr_node->kind = NodeInteger;
+      expr_node                              = node_create();
+      expr_node->kind                        = NodeInteger;
       expr_node->data.node_integer.token_ptr = self->current_token;
       parser_advance(self);
 
-      parser_assert_one_of(self, operator_tokens, sizeof(operator_tokens)/sizeof(operator_tokens[0]));
+      bool current_token_is_operator = parser_accept_one_of(self, operator_tokens, sizeof(operator_tokens)/sizeof(operator_tokens[0]));
 
-      return expr_node;
+      if(current_token_is_operator)
+      {
+         struct Node* op_node = node_create();
+         struct Operator op = token_to_operator(self->current_token->kind);
+         
+         struct Node* previous_op_node = (nodes->element_count > 0) ? (vector_get(nodes, nodes->element_count - 1)) : NULL;
+
+         if(previous_op_node == NULL)
+         {  
+            op_node->kind                       = NodeBinary;
+            op_node->data.node_binary.token_ptr = self->current_token;
+            op_node->data.node_binary.left      = expr_node;
+            op_node->data.node_binary.right     = NULL;
+            op_node->data.node_binary.operator  = op;
+            
+         }
+         else
+         {
+            ASSERT(previous_op_node->kind == NodeBinary);
+            op_node->data.node_binary.token_ptr = self->current_token;
+            op_node->data.node_binary.operator  = op;
+
+            if(previous_op_node->data.node_binary.operator.precedence == op.precedence)
+            {
+               op_node->data.node_binary.left  = previous_op_node;
+               op_node->data.node_binary.right = expr_node;
+
+               vector_pop(nodes);
+               vector_append(nodes, &op_node);
+            }
+            
+         }
+
+         parser_advance(self);
+      }
+      else
+      {
+         break;
+      }
+
    }
-   // for()
-   // return NULL;
+
+   return *((struct Node**)vector_get(nodes, 0));
 }
 
 struct Node*
@@ -1258,6 +1322,88 @@ parser_parse(struct Parser* self)
    }
 }
 
+void
+debug_graphviz_node(struct Node* node, FILE *file)
+{
+   if(node->kind == NodeScope)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeScope\"];";
+
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node);
+      ASSERT(bytes_written > 0);
+      
+      fwrite(text, sizeof(char), bytes_written, file);
+      for(size_t i = 0; i < node->data.node_scope.nodes_ptr->element_count;i++)
+      {
+         struct Node* scope_child_node = *((struct Node**)vector_get(node->data.node_scope.nodes_ptr, i));
+         debug_graphviz_node(scope_child_node, file);
+
+         char child_text[256];
+         char child_literal[] = "\n    %lu -> %lu;";
+
+         int child_bytes_written = snprintf(child_text, sizeof(child_text), child_literal, (uintptr_t*)node, (uintptr_t*)scope_child_node);
+
+         fwrite(child_text, sizeof(char), child_bytes_written, file);
+
+         ASSERT(child_bytes_written > 0);
+      }
+   }
+
+   else if(node->kind == NodeVariableBind)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeVariableBind: %.*s %.*s \"];";
+
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_variable_bind.type_ptr->len, node->data.node_variable_bind.type_ptr->value_ptr,
+                                   (int) node->data.node_variable_bind.identifier_ptr->len, node->data.node_variable_bind.identifier_ptr->value_ptr);
+      
+      ASSERT(bytes_written > 0);
+      
+      fwrite(text, sizeof(char), bytes_written, file);
+      // for(size_t i = 0; i < node->data.node_scope.nodes_ptr->element_count;i++)
+      // {
+      //    printf("aha\n");
+      //    struct Node* scope_child_node = vector_get(node->data.node_scope.nodes_ptr, i);
+      //    debug_graphviz_node(scope_child_node, file);
+
+      //    char child_text[256];
+      //    char child_literal[] = "\n    %lu -> %lu;";
+
+      //    int child_bytes_written = snprintf(child_text, sizeof(child_text), child_literal, (uintptr_t*)node, (uintptr_t*)scope_child_node);
+
+      //    fwrite(child_text, sizeof(char), child_bytes_written, file);
+
+      //    ASSERT(child_bytes_written > 0);
+      // }
+      
+   }
+      printf("node->variable_kind: %s\n", node_kind_to_str(node->kind));
+
+}
+
+void
+debug_graphviz(struct Node *root)
+{
+   FILE* graphviz_file = fopen("./ast.dot", "w");
+   if(graphviz_file == NULL)
+   {
+      printf("opening ast.dot file failed with errno: %d\n", errno);
+      abort();
+   }
+
+   char start[] = "digraph {\n    node[shape=box];";
+   fwrite(start, sizeof(char), sizeof(start), graphviz_file);
+
+   debug_graphviz_node(root, graphviz_file);
+
+   char end[] = "\n}";
+   fwrite(end, sizeof(char), sizeof(end), graphviz_file);
+   
+   fclose(graphviz_file);
+}
+
 /* part main */
 int
 main(void)
@@ -1271,9 +1417,10 @@ main(void)
       return -1;
    }
 
-   char file_content_buffer[4096];
+   size_t buffer_size = sizeof(char) * 4096;
+   char *file_content_buffer = malloc(buffer_size);
 
-   size_t fread_file_byte_count = fread(file_content_buffer, sizeof(char), sizeof(file_content_buffer), compiled_file);
+   size_t fread_file_byte_count = fread(file_content_buffer, sizeof(char), buffer_size, compiled_file);
    if(0 != ferror(compiled_file))
    {
       printf("loading file into memory has failed");
@@ -1307,11 +1454,14 @@ main(void)
    struct Parser* parser = parser_create(lexer->tokens);
    parser_parse(parser);
 
+   debug_graphviz(parser->root_node_ptr);
+
    // (c)lean(up)
    parser_free(); // NOTE/TODO: implement actual free
 
    // NOTE/TODO: parser relies on lexers tokens for certain nodes
    lexer_free(lexer);
 
+   free(file_content_buffer);
    return 0;
 }

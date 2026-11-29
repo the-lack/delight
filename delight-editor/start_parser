@@ -1,4 +1,5 @@
-int score = 123;
+int score = 123 + 1;
+int score2 = 123 + 1;
 
 \\ magic compiler blockade
 
