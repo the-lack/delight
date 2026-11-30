@@ -1224,6 +1224,8 @@ parser_parse_expression(struct Parser* self)
       expr_node->data.node_integer.token_ptr = self->current_token;
       parser_advance(self);
 
+      struct Node* previous_op_node = (nodes->element_count > 0) ? (*(struct Node**)vector_get(nodes, nodes->element_count - 1)) : NULL;
+
       bool current_token_is_operator = parser_accept_one_of(self, operator_tokens, sizeof(operator_tokens)/sizeof(operator_tokens[0]));
 
       if(current_token_is_operator)
@@ -1231,44 +1233,53 @@ parser_parse_expression(struct Parser* self)
          struct Node* op_node = node_create();
          struct Operator op = token_to_operator(self->current_token->kind);
          
-         struct Node* previous_op_node = (nodes->element_count > 0) ? (vector_get(nodes, nodes->element_count - 1)) : NULL;
-
          if(previous_op_node == NULL)
          {  
             op_node->kind                       = NodeBinary;
             op_node->data.node_binary.token_ptr = self->current_token;
             op_node->data.node_binary.left      = expr_node;
             op_node->data.node_binary.right     = NULL;
-            op_node->data.node_binary.operator  = op;
-            
+            op_node->data.node_binary.operator  = op;   
+            vector_append(nodes, &op_node);
          }
          else
          {
             ASSERT(previous_op_node->kind == NodeBinary);
+            op_node->kind                       = NodeBinary;
             op_node->data.node_binary.token_ptr = self->current_token;
             op_node->data.node_binary.operator  = op;
 
             if(previous_op_node->data.node_binary.operator.precedence == op.precedence)
             {
+               previous_op_node->data.node_binary.right= expr_node;
                op_node->data.node_binary.left  = previous_op_node;
-               op_node->data.node_binary.right = expr_node;
 
                vector_pop(nodes);
                vector_append(nodes, &op_node);
             }
             
          }
-
          parser_advance(self);
       }
       else
       {
-         break;
+         if(previous_op_node == NULL)
+         {
+            vector_append(nodes, &expr_node);
+            break;
+         }
+         else
+         {
+            previous_op_node->data.node_binary.right = expr_node;
+            break;
+         }
       }
 
    }
 
-   return *((struct Node**)vector_get(nodes, 0));
+   struct Node* expr = *(struct Node**)vector_get(nodes, 0);
+   ASSERT(expr->data.node_binary.right != NULL);
+   return expr;
 }
 
 struct Node*
@@ -1289,6 +1300,7 @@ parser_parse_variable_bind(struct Parser* self)
       parser_advance(self);
 
       struct Node* expression = parser_parse_expression(self);
+      ASSERT(expression != NULL);
       node->data.node_variable_bind.value_expr_ptr = expression;
 
       parser_assert(self, StatementEnd);
@@ -1325,6 +1337,13 @@ parser_parse(struct Parser* self)
 void
 debug_graphviz_node(struct Node* node, FILE *file)
 {
+   if(node == NULL)
+   {
+      char text[] = "\n    NULL";
+      fwrite(text, sizeof(char), sizeof(text), file);
+      return;
+   }
+
    if(node->kind == NodeScope)
    {
       char text[256];
@@ -1349,38 +1368,70 @@ debug_graphviz_node(struct Node* node, FILE *file)
          ASSERT(child_bytes_written > 0);
       }
    }
-
    else if(node->kind == NodeVariableBind)
    {
       char text[256];
       char literal[] = "\n    %lu [label=\"NodeVariableBind: %.*s %.*s \"];";
-
       int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
                                    (int) node->data.node_variable_bind.type_ptr->len, node->data.node_variable_bind.type_ptr->value_ptr,
                                    (int) node->data.node_variable_bind.identifier_ptr->len, node->data.node_variable_bind.identifier_ptr->value_ptr);
       
       ASSERT(bytes_written > 0);
+      fwrite(text, sizeof(char), bytes_written, file);
+
+      debug_graphviz_node(node->data.node_variable_bind.value_expr_ptr, file);
+      printf("%s kind", node_kind_to_str(node->data.node_variable_bind.value_expr_ptr->kind));
+      char child_text[256];
+      char child_literal[] = "\n    %lu -> %lu;";
+
+      struct Node* child_node = node->data.node_variable_bind.value_expr_ptr;
+      int child_bytes_written = snprintf(child_text, sizeof(child_text), child_literal, (uintptr_t*)node, (uintptr_t*)child_node);
+
+      fwrite(child_text, sizeof(char), child_bytes_written, file);
+
+      ASSERT(child_bytes_written > 0);
+   }
+   else if(node->kind == NodeBinary)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeBinary: %.*s \"];";
+
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_binary.token_ptr->len, node->data.node_binary.token_ptr->value_ptr);
+      
+      ASSERT(bytes_written > 0);
+
+      char left_child_text[256];
+      char left_child_literal[] = "\n    %lu -> %lu;";
+      struct Node* child_node_left = node->data.node_binary.left;
+      int left_child_bytes_written = snprintf(left_child_text, sizeof(left_child_text), left_child_literal, (uintptr_t*)node, (uintptr_t*)child_node_left);
+      fwrite(left_child_text, sizeof(char), left_child_bytes_written, file);
+
+      ASSERT(left_child_bytes_written > 0);      
       
       fwrite(text, sizeof(char), bytes_written, file);
-      // for(size_t i = 0; i < node->data.node_scope.nodes_ptr->element_count;i++)
-      // {
-      //    printf("aha\n");
-      //    struct Node* scope_child_node = vector_get(node->data.node_scope.nodes_ptr, i);
-      //    debug_graphviz_node(scope_child_node, file);
+      debug_graphviz_node(node->data.node_binary.left, file);
 
-      //    char child_text[256];
-      //    char child_literal[] = "\n    %lu -> %lu;";
+      char right_child_text[256];
+      char right_child_literal[] = "\n    %lu -> %lu;";
+      struct Node* child_node_right = node->data.node_binary.right;
+      int right_child_bytes_written = snprintf(right_child_text, sizeof(right_child_text), right_child_literal, (uintptr_t*)node, (uintptr_t*)child_node_right);
+      fwrite(right_child_text, sizeof(char), right_child_bytes_written, file);
 
-      //    int child_bytes_written = snprintf(child_text, sizeof(child_text), child_literal, (uintptr_t*)node, (uintptr_t*)scope_child_node);
-
-      //    fwrite(child_text, sizeof(char), child_bytes_written, file);
-
-      //    ASSERT(child_bytes_written > 0);
-      // }
+      ASSERT(right_child_bytes_written > 0);      
       
+      debug_graphviz_node(node->data.node_binary.right, file);      
    }
-      printf("node->variable_kind: %s\n", node_kind_to_str(node->kind));
+   else if(node->kind == NodeInteger)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeInteger: %.*s \"];";
 
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_integer.token_ptr->len, node->data.node_integer.token_ptr->value_ptr);      
+      ASSERT(bytes_written > 0);
+      fwrite(text, sizeof(char), bytes_written, file);
+   }   
 }
 
 void
