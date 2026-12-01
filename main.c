@@ -952,20 +952,20 @@ enum NodeKind
 
 // OPERATOR, PRECEDENCE, ASSOCIATIVITY, TOKEN         
 #define OPERATORS                                           \
-   X(OperatorOr,           3, NONE,  OrOperator)            \
-   X(OperatorAnd,          5, NONE,  AndOperator)           \
-   X(OperatorPlus,        10, LEFT,  PlusOperator)          \
-   X(OperatorMinus,       10, LEFT,  MinusOperator)         \
-   X(OperatorMult,        20, LEFT,  MultOperator)          \
-   X(OperatorDiv,         20, LEFT,  DivOperator)           \
-   X(OperatorMod,         20, LEFT,  ModOperator)           \
-   X(OperatorExp,         30, RIGHT, ExpOperator)           \
-   X(OperatorUnequal,     32, LEFT,  Inequal)               \
-   X(OperatorEqual,       32, LEFT,  Equal)                 \
-   X(OperatorMoreThan,    35, LEFT,  MoreThan)              \
-   X(OperatorLessThan,    35, LEFT,  LessThan)              \
-   X(OperatorMoreOrEqual, 35, LEFT,  MoreOrEqual)           \
-   X(OperatorLessOrEqual, 35, LEFT,  LessOrEqual)           
+   X(OperatorOr,          3, NONE,  OrOperator)             \
+   X(OperatorAnd,         4, NONE,  AndOperator)            \
+   X(OperatorUnequal,     8, LEFT,  Inequal)                \
+   X(OperatorEqual,       8, LEFT,  Equal)                  \
+   X(OperatorMoreOrEqual, 9, LEFT,  MoreOrEqual)            \
+   X(OperatorLessOrEqual, 9, LEFT,  LessOrEqual)            \
+   X(OperatorMoreThan,    9, LEFT,  MoreThan)               \
+   X(OperatorLessThan,    9, LEFT,  LessThan)               \
+   X(OperatorPlus,        11, LEFT,  PlusOperator)          \
+   X(OperatorMinus,       11, LEFT,  MinusOperator)         \
+   X(OperatorMult,        12, LEFT,  MultOperator)          \
+   X(OperatorDiv,         12, LEFT,  DivOperator)           \
+   X(OperatorMod,         12, LEFT,  ModOperator)           \
+   X(OperatorExp,         13, RIGHT, ExpOperator)           
 /*    X(OperatorNeg,         40, NONE,  NegationOperator) - infix operator*/
 
 
@@ -1228,13 +1228,14 @@ parser_parse_expression(struct Parser* self)
 
       bool current_token_is_operator = parser_accept_one_of(self, operator_tokens, sizeof(operator_tokens)/sizeof(operator_tokens[0]));
 
+
       if(current_token_is_operator)
       {
          struct Node* op_node = node_create();
          struct Operator op = token_to_operator(self->current_token->kind);
          
          if(previous_op_node == NULL)
-         {  
+         {
             op_node->kind                       = NodeBinary;
             op_node->data.node_binary.token_ptr = self->current_token;
             op_node->data.node_binary.left      = expr_node;
@@ -1251,13 +1252,33 @@ parser_parse_expression(struct Parser* self)
 
             if(previous_op_node->data.node_binary.operator.precedence == op.precedence)
             {
-               previous_op_node->data.node_binary.right= expr_node;
-               op_node->data.node_binary.left  = previous_op_node;
+               previous_op_node->data.node_binary.right = expr_node;
+
+               op_node->data.node_binary.left = previous_op_node;
+               op_node->data.node_binary.right = NULL;
 
                vector_pop(nodes);
                vector_append(nodes, &op_node);
             }
-            
+            else if(previous_op_node->data.node_binary.operator.precedence < op.precedence)
+            {
+               previous_op_node->data.node_binary.right = NULL;
+
+               op_node->data.node_binary.left = expr_node;
+               op_node->data.node_binary.right = NULL;
+
+               vector_append(nodes, &op_node);
+            }
+            else if(previous_op_node->data.node_binary.operator.precedence > op.precedence)
+            {
+               // previous_op_node->data.node_binary.right = expr_node;
+               // op_node->data.node_binary.left = previous_op_node;
+               // op_node->data.node_binary.right = NULL;
+            }
+            else
+            {
+               ASSERT(false && "todo");
+            }            
          }
          parser_advance(self);
       }
@@ -1271,6 +1292,21 @@ parser_parse_expression(struct Parser* self)
          else
          {
             previous_op_node->data.node_binary.right = expr_node;
+
+            for(size_t j = nodes->element_count - 1; j >= 1; j--)
+            {
+               struct Node* element = *(struct Node**)(vector_get(nodes, j));
+               struct Node* previous_element = *(struct Node**)(vector_get(nodes, j - 1));
+
+               ASSERT(previous_element->kind == NodeBinary);
+               ASSERT(element->kind == NodeBinary);
+               ASSERT(previous_element->data.node_binary.right == NULL);
+               ASSERT(element->data.node_binary.right != NULL);
+               ASSERT(previous_element->data.node_binary.operator.precedence < element->data.node_binary.operator.precedence);
+
+               previous_element->data.node_binary.right = element;
+               vector_pop(nodes);
+            }
             break;
          }
       }
@@ -1334,6 +1370,7 @@ parser_parse(struct Parser* self)
    }
 }
 
+/* part main */
 void
 debug_graphviz_node(struct Node* node, FILE *file)
 {
@@ -1455,7 +1492,6 @@ debug_graphviz(struct Node *root)
    fclose(graphviz_file);
 }
 
-/* part main */
 int
 main(void)
 {
