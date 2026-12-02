@@ -533,6 +533,20 @@ lexer_lex(struct Lexer* self)
          continue;
       }
 
+      if(self->current_character == '^')
+      {
+         struct Token identifier_token =
+         {
+           .value_ptr = self->characters + self->current_index,
+           .len       = 1,
+           .kind      = ExpOperator,           
+         };
+
+         lexer_advance(self);
+         lexer_save_token(self, identifier_token);
+         continue;
+      }      
+
       if(self->current_character == '#')
       {
          size_t lexeme_length = 1;
@@ -1252,29 +1266,40 @@ parser_parse_expression(struct Parser* self)
          break;
       }
    }
- 
-   while(true)
+
+   struct Node* PARENT = NULL;
+   struct Node* TRAVERSAL_ROOT = ROOT;
+
+   while(TRAVERSAL_ROOT->kind == NodeBinary && TRAVERSAL_ROOT->data.node_binary.left->kind == NodeBinary)
    {
-      // the root is just a number probably
-      if(ROOT->kind != NodeBinary) break;
+      struct Node* LEFT_CHILD = TRAVERSAL_ROOT->data.node_binary.left;
 
-      size_t ROOT_PREC = ROOT->data.node_binary.operator.precedence;
-      size_t LEFT_CHILD_PREC = ROOT->data.node_binary.left->data.node_binary.operator.precedence;
+      size_t TRAVERSAL_ROOT_PREC = TRAVERSAL_ROOT->data.node_binary.operator.precedence;
+      size_t LEFT_CHILD_PREC = LEFT_CHILD->data.node_binary.operator.precedence;
 
-      // if(ROOT_PREC > LEFT_CHILD_PREC)
-      // {
-      //    ROOT
-      // }
+      if(TRAVERSAL_ROOT_PREC > LEFT_CHILD_PREC)
+      {
+         struct Node* tmp = LEFT_CHILD->data.node_binary.right;
+         LEFT_CHILD->data.node_binary.right = TRAVERSAL_ROOT;
 
-      // ROOT->data.node_binary.operator.precedence >       
-      // if(ROOT->data.node_binary.operator.precedence > )
-      
-      
-      // ROO
-      // ROOT = 
+         TRAVERSAL_ROOT->data.node_binary.left = tmp;
+
+         if(TRAVERSAL_ROOT == ROOT)
+         {
+            ROOT = LEFT_CHILD;
+         }         
+         TRAVERSAL_ROOT = LEFT_CHILD;
+         if(PARENT != NULL)
+         {
+            PARENT->data.node_binary.left = TRAVERSAL_ROOT;
+         }
+      }
+      else
+      {
+         PARENT = TRAVERSAL_ROOT;
+         TRAVERSAL_ROOT = LEFT_CHILD;
+      }
    }
-
-   // root
    
    return ROOT;
 }
