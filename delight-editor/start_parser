@@ -1,7 +1,6 @@
-int stuff = 1 * 2 ^ 3 * 4 + 1;
+int score = 2 % 7;
 
 \\ magic compiler blockade
-int score = 2 * 2 - 2 * 2 ^ 2 + 1 * 2 ^ 2;
 
 
 # int score = 1 > 123 + 1 + 2 * 3 * 4 / 5 > 2;
