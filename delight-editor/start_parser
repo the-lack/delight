@@ -1,7 +1,9 @@
+int stuff = 1 * 2 ^ 3 * 4 + 1;
+
+\\ magic compiler blockade
 int score = 2 * 2 - 2 * 2 ^ 2 + 1 * 2 ^ 2;
 
 
-\\ magic compiler blockade
 # int score = 1 > 123 + 1 + 2 * 3 * 4 / 5 > 2;
 int score2 = 123 + 1;
 

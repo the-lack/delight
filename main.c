@@ -1277,7 +1277,7 @@ parser_parse_expression(struct Parser* self)
       size_t TRAVERSAL_ROOT_PREC = TRAVERSAL_ROOT->data.node_binary.operator.precedence;
       size_t LEFT_CHILD_PREC = LEFT_CHILD->data.node_binary.operator.precedence;
 
-      if(TRAVERSAL_ROOT_PREC > LEFT_CHILD_PREC)
+      if(TRAVERSAL_ROOT_PREC > LEFT_CHILD_PREC || (TRAVERSAL_ROOT_PREC == LEFT_CHILD_PREC && TRAVERSAL_ROOT->data.node_binary.operator.associativity == RIGHT))
       {
          struct Node* tmp = LEFT_CHILD->data.node_binary.right;
          LEFT_CHILD->data.node_binary.right = TRAVERSAL_ROOT;
