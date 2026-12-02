@@ -1212,110 +1212,71 @@ parser_accept_one_of(struct Parser* self, enum TokenKind *expected_kinds, size_t
 struct Node*
 parser_parse_expression(struct Parser* self)
 {
-   struct vector *nodes = vector_create(sizeof(struct Node*));
-   
-   for(size_t i = 0; i < self->tokens->element_count; i++)
-   {
-      struct Node* expr_node = NULL;
+   struct Node* ROOT = NULL;
 
+   while(true)
+   {
       parser_assert(self, IntegerLiteral);
-      expr_node                              = node_create();
+      struct Node* expr_node = node_create();
       expr_node->kind                        = NodeInteger;
       expr_node->data.node_integer.token_ptr = self->current_token;
       parser_advance(self);
 
-      struct Node* previous_op_node = (nodes->element_count > 0) ? (*(struct Node**)vector_get(nodes, nodes->element_count - 1)) : NULL;
+      if(ROOT == NULL)
+      {
+         ROOT = expr_node;
+      }
+      else
+      {
+         ROOT->data.node_binary.right = expr_node;
+      }
 
       bool current_token_is_operator = parser_accept_one_of(self, operator_tokens, sizeof(operator_tokens)/sizeof(operator_tokens[0]));
-
 
       if(current_token_is_operator)
       {
          struct Node* op_node = node_create();
          struct Operator op = token_to_operator(self->current_token->kind);
-         
-         if(previous_op_node == NULL)
-         {
-            op_node->kind                       = NodeBinary;
-            op_node->data.node_binary.token_ptr = self->current_token;
-            op_node->data.node_binary.left      = expr_node;
-            op_node->data.node_binary.right     = NULL;
-            op_node->data.node_binary.operator  = op;   
-            vector_append(nodes, &op_node);
-         }
-         else
-         {
-            ASSERT(previous_op_node->kind == NodeBinary);
-            op_node->kind                       = NodeBinary;
-            op_node->data.node_binary.token_ptr = self->current_token;
-            op_node->data.node_binary.operator  = op;
 
-            if(previous_op_node->data.node_binary.operator.precedence == op.precedence)
-            {
-               previous_op_node->data.node_binary.right = expr_node;
+         op_node->kind                       = NodeBinary;
+         op_node->data.node_binary.token_ptr = self->current_token;
+         op_node->data.node_binary.left      = ROOT;
+         op_node->data.node_binary.right     = NULL;
+         op_node->data.node_binary.operator  = op;
 
-               op_node->data.node_binary.left = previous_op_node;
-               op_node->data.node_binary.right = NULL;
-
-               vector_pop(nodes);
-               vector_append(nodes, &op_node);
-            }
-            else if(previous_op_node->data.node_binary.operator.precedence < op.precedence)
-            {
-               previous_op_node->data.node_binary.right = NULL;
-
-               op_node->data.node_binary.left = expr_node;
-               op_node->data.node_binary.right = NULL;
-
-               vector_append(nodes, &op_node);
-            }
-            else if(previous_op_node->data.node_binary.operator.precedence > op.precedence)
-            {
-               // previous_op_node->data.node_binary.right = expr_node;
-               // op_node->data.node_binary.left = previous_op_node;
-               // op_node->data.node_binary.right = NULL;
-            }
-            else
-            {
-               ASSERT(false && "todo");
-            }            
-         }
+         ROOT=op_node;
          parser_advance(self);
       }
       else
       {
-         if(previous_op_node == NULL)
-         {
-            vector_append(nodes, &expr_node);
-            break;
-         }
-         else
-         {
-            previous_op_node->data.node_binary.right = expr_node;
-
-            for(size_t j = nodes->element_count - 1; j >= 1; j--)
-            {
-               struct Node* element = *(struct Node**)(vector_get(nodes, j));
-               struct Node* previous_element = *(struct Node**)(vector_get(nodes, j - 1));
-
-               ASSERT(previous_element->kind == NodeBinary);
-               ASSERT(element->kind == NodeBinary);
-               ASSERT(previous_element->data.node_binary.right == NULL);
-               ASSERT(element->data.node_binary.right != NULL);
-               ASSERT(previous_element->data.node_binary.operator.precedence < element->data.node_binary.operator.precedence);
-
-               previous_element->data.node_binary.right = element;
-               vector_pop(nodes);
-            }
-            break;
-         }
+         break;
       }
+   }
+ 
+   while(true)
+   {
+      // the root is just a number probably
+      if(ROOT->kind != NodeBinary) break;
 
+      size_t ROOT_PREC = ROOT->data.node_binary.operator.precedence;
+      size_t LEFT_CHILD_PREC = ROOT->data.node_binary.left->data.node_binary.operator.precedence;
+
+      // if(ROOT_PREC > LEFT_CHILD_PREC)
+      // {
+      //    ROOT
+      // }
+
+      // ROOT->data.node_binary.operator.precedence >       
+      // if(ROOT->data.node_binary.operator.precedence > )
+      
+      
+      // ROO
+      // ROOT = 
    }
 
-   struct Node* expr = *(struct Node**)vector_get(nodes, 0);
-   ASSERT(expr->data.node_binary.right != NULL);
-   return expr;
+   // root
+   
+   return ROOT;
 }
 
 struct Node*
