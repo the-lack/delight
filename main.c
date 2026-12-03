@@ -955,7 +955,8 @@ lexer_lex(struct Lexer* self)
         X(NodeVariableBind)  \
         X(NodeInteger)       \
         X(NodeUnary)         \
-        X(NodeBinary)
+        X(NodeBinary)        \
+        X(NodeWhile)         
 
 enum NodeKind
 {
@@ -1076,6 +1077,13 @@ struct NodeInteger
    struct Token* token_ptr;
 };
 
+struct NodeWhile
+{
+   struct Token* token_ptr;
+   struct Node* condition_expr;
+   struct Node* scope;
+};
+
 struct Node
 {
    enum NodeKind kind;
@@ -1087,6 +1095,7 @@ struct Node
       struct NodeBinary       node_binary;
       struct NodeUnary        node_unary;
       struct NodeInteger      node_integer;
+      struct NodeWhile        node_while;
    } data;
 };
 
@@ -1299,7 +1308,8 @@ parser_parse_expression(struct Parser* self)
          TRAVERSAL_ROOT = LEFT_CHILD;
       }
    }
-   
+
+   ASSERT(ROOT != NULL);
    return ROOT;
 }
 
@@ -1330,29 +1340,72 @@ parser_parse_variable_bind(struct Parser* self)
       return node;
 }
 
+struct Node *
+parser_parse_scope(struct Parser *self)
+{
+   struct Node* scope = node_create();
+   scope->kind = NodeScope;
+   scope->data.node_scope.nodes_ptr = vector_create(sizeof(struct Node*));
+
+   while(true)
+   {
+      struct Node* node = NULL;
+      if(self->current_token->kind == IntegerKeyword)
+      {
+         node = parser_parse_variable_bind(self);
+      }
+      else if(self->current_token->kind == WhileKeyword)
+      {
+         node = node_create();
+
+         parser_assert(self, WhileKeyword);
+         node->data.node_while.token_ptr = self->current_token;
+         parser_advance(self);
+
+         parser_assert(self, ParenOpen);
+         parser_advance(self);
+
+         struct Node* expr_node = parser_parse_expression(self);
+
+         parser_assert(self, ParenClose);
+         parser_advance(self);
+
+         parser_assert(self, BracketOpen);
+         parser_advance(self);
+
+         struct Node* while_scope = parser_parse_scope(self);
+      
+         parser_assert(self, BracketClose);
+         parser_advance(self);
+
+         node->kind = NodeWhile;
+         node->data.node_while.condition_expr = expr_node;
+         node->data.node_while.scope = while_scope;
+      }
+      else
+      {
+         break;
+      }
+
+      ASSERT(node != NULL);
+      void* ptr_to_node_ptr = &node;
+      vector_append(scope->data.node_scope.nodes_ptr, ptr_to_node_ptr);
+   }
+
+   return scope;
+}
+
 void
 parser_parse(struct Parser* self)
 {
-   // root_node init
-   struct Node*    root_node_ptr                = node_create();
-   root_node_ptr->kind                          = NodeScope;
-   root_node_ptr->data.node_scope.nodes_ptr     = vector_create(sizeof(struct Node*));;
-   self->root_node_ptr                          = root_node_ptr;
-
    // initialize first token
    ASSERT(self->tokens->element_count > 0);
    self->token_index   = 0;
    self->current_token = vector_get(self->tokens, self->token_index);
 
-   while(self->current_token->kind != EndOfTokens)
-   {
-      struct Node* node = parser_parse_variable_bind(self);
-      if(node != NULL)
-      {
-         void* ptr_to_node_ptr = &node;
-         vector_append(self->root_node_ptr->data.node_scope.nodes_ptr, ptr_to_node_ptr);
-      }
-   }
+   // parse the module scope
+   self->root_node_ptr = parser_parse_scope(self);
+   parser_assert(self, EndOfTokens);
 }
 
 /* part main */
@@ -1453,6 +1506,38 @@ debug_graphviz_node(struct Node* node, FILE *file)
                                    (int) node->data.node_integer.token_ptr->len, node->data.node_integer.token_ptr->value_ptr);      
       ASSERT(bytes_written > 0);
       fwrite(text, sizeof(char), bytes_written, file);
+   }
+   else if(node->kind == NodeWhile)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeWhile: %.*s \"];";
+
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_while.token_ptr->len, node->data.node_while.token_ptr->value_ptr);
+      
+      ASSERT(bytes_written > 0);
+
+      char condition_expr_text[256];
+      char condition_expr_literal[] = "\n    %lu -> %lu;";
+      struct Node* condition_expr_node = node->data.node_while.condition_expr;
+
+      int condition_expr_node_bytes_written = snprintf(condition_expr_text, sizeof(condition_expr_text), condition_expr_literal, (uintptr_t*)node, (uintptr_t*)condition_expr_node);
+      fwrite(condition_expr_text, sizeof(char), condition_expr_node_bytes_written, file);
+
+      ASSERT(condition_expr_node_bytes_written > 0);      
+      
+      fwrite(text, sizeof(char), bytes_written, file);
+      debug_graphviz_node(node->data.node_while.condition_expr, file);
+
+      char scope_expr_text[256];
+      char scope_expr_literal[] = "\n    %lu -> %lu;";
+      struct Node* scope_expr_node = node->data.node_while.scope;
+      int scope_expr_node_bytes_written = snprintf(scope_expr_text, sizeof(scope_expr_text), scope_expr_literal, (uintptr_t*)node, (uintptr_t*)scope_expr_node);
+      fwrite(scope_expr_text, sizeof(char), scope_expr_node_bytes_written, file);
+
+      ASSERT(scope_expr_node_bytes_written > 0);      
+      
+      debug_graphviz_node(node->data.node_while.scope, file);      
    }   
 }
 
