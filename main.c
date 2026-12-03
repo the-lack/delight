@@ -1275,19 +1275,22 @@ parser_parse_expression(struct Parser* self)
 
       if(TRAVERSAL_ROOT_PREC > LEFT_CHILD_PREC || (TRAVERSAL_ROOT_PREC == LEFT_CHILD_PREC && TRAVERSAL_ROOT->data.node_binary.operator.associativity == RIGHT))
       {
+         // swap current node with the left child's right child
          struct Node* tmp = LEFT_CHILD->data.node_binary.right;
          LEFT_CHILD->data.node_binary.right = TRAVERSAL_ROOT;
-
          TRAVERSAL_ROOT->data.node_binary.left = tmp;
 
+         // set a new root in case current traversal was the first iteration
          if(TRAVERSAL_ROOT == ROOT)
          {
             ROOT = LEFT_CHILD;
-         }         
+         }
          TRAVERSAL_ROOT = LEFT_CHILD;
          if(PARENT != NULL)
          {
-            PARENT->data.node_binary.left = TRAVERSAL_ROOT;
+            PARENT->data.node_binary.left = LEFT_CHILD;
+            PARENT = NULL;
+            TRAVERSAL_ROOT = ROOT;
          }
       }
       else
