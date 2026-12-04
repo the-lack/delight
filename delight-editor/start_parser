@@ -118,16 +118,17 @@ if (finalScore > threshold && isActive) {
     print(username);
 }
 
-
- else {
+else if(true) {
     print(username);
     
 }
-\\ magic compiler blockade
-
+else if(false) {
+    print(123);
+}
 else {
     print("Status: FAILED\n");
 }
+\\ magic compiler blockade
 
 
 // 4. Iteration (while loop) with arithmetic, assignment, and modulo operators
