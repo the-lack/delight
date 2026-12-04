@@ -956,6 +956,7 @@ lexer_lex(struct Lexer* self)
         X(NodeInteger)       \
         X(NodeUnary)         \
         X(NodeBinary)        \
+        X(NodeIf)            \
         X(NodeWhile)         
 
 enum NodeKind
@@ -1084,6 +1085,14 @@ struct NodeWhile
    struct Node* scope;
 };
 
+struct NodeIf
+{
+   struct Token* token_ptr;
+   struct Node* condition_expr;
+   struct Node* scope;
+};
+
+
 struct Node
 {
    enum NodeKind kind;
@@ -1096,6 +1105,7 @@ struct Node
       struct NodeUnary        node_unary;
       struct NodeInteger      node_integer;
       struct NodeWhile        node_while;
+      struct NodeIf           node_if;
    } data;
 };
 
@@ -1382,6 +1392,34 @@ parser_parse_scope(struct Parser *self)
          node->data.node_while.condition_expr = expr_node;
          node->data.node_while.scope = while_scope;
       }
+      else if(self->current_token->kind == IfKeyword)
+      {
+         node = node_create();
+
+         parser_assert(self, IfKeyword);
+         node->data.node_if.token_ptr = self->current_token;
+         parser_advance(self);
+
+         parser_assert(self, ParenOpen);
+         parser_advance(self);
+
+         struct Node* expr_node = parser_parse_expression(self);
+
+         parser_assert(self, ParenClose);
+         parser_advance(self);
+
+         parser_assert(self, BracketOpen);
+         parser_advance(self);
+
+         struct Node* if_scope = parser_parse_scope(self);
+      
+         parser_assert(self, BracketClose);
+         parser_advance(self);
+
+         node->kind = NodeIf;
+         node->data.node_if.condition_expr = expr_node;
+         node->data.node_if.scope = if_scope;
+      }
       else
       {
          break;
@@ -1538,7 +1576,41 @@ debug_graphviz_node(struct Node* node, FILE *file)
       ASSERT(scope_expr_node_bytes_written > 0);      
       
       debug_graphviz_node(node->data.node_while.scope, file);      
-   }   
+   }
+
+   else if(node->kind == NodeIf)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeIf: %.*s \"];";
+
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_if.token_ptr->len, node->data.node_if.token_ptr->value_ptr);
+
+      ASSERT(bytes_written > 0);
+
+      char condition_expr_text[256];
+      char condition_expr_literal[] = "\n    %lu -> %lu;";
+      struct Node* condition_expr_node = node->data.node_if.condition_expr;
+
+      int condition_expr_node_bytes_written = snprintf(condition_expr_text, sizeof(condition_expr_text), condition_expr_literal, (uintptr_t*)node, (uintptr_t*)condition_expr_node);
+      fwrite(condition_expr_text, sizeof(char), condition_expr_node_bytes_written, file);
+
+      ASSERT(condition_expr_node_bytes_written > 0);      
+      
+      fwrite(text, sizeof(char), bytes_written, file);
+      debug_graphviz_node(node->data.node_if.condition_expr, file);
+
+      char scope_expr_text[256];
+      char scope_expr_literal[] = "\n    %lu -> %lu;";
+      struct Node* scope_expr_node = node->data.node_if.scope;
+      int scope_expr_node_bytes_written = snprintf(scope_expr_text, sizeof(scope_expr_text), scope_expr_literal, (uintptr_t*)node, (uintptr_t*)scope_expr_node);
+      fwrite(scope_expr_text, sizeof(char), scope_expr_node_bytes_written, file);
+
+      ASSERT(scope_expr_node_bytes_written > 0);      
+      
+      debug_graphviz_node(node->data.node_if.scope, file);      
+   }
+   
 }
 
 void
