@@ -959,6 +959,8 @@ lexer_lex(struct Lexer* self)
         X(NodeUnary)          \
         X(NodeBinary)         \
         X(NodeIf)             \
+        X(NodeElseIf)         \
+        X(NodeElse)           \
         X(NodeFunctionCall)   \
         X(NodeWhile)         
 
@@ -1100,12 +1102,26 @@ struct NodeFunctionCall
    struct Node*  call_expr;
 };
 
-
 struct NodeIf
 {
-   struct Token* token_ptr;
-   struct Node*  condition_expr;
-   struct Node*  scope;
+   struct Token*   token_ptr;
+   struct Node*    condition_expr;
+   struct Node*    scope;
+   // struct vector*  else_ifs;
+   struct Node*    else_ptr;
+};
+
+struct NodeElseIf
+{
+   struct Token*   token_ptr;
+   struct Node*    condition_expr;
+   struct Node*    scope;
+};
+
+struct NodeElse
+{
+   struct Token*   token_ptr;
+   struct Node*    scope;
 };
 
 struct NodeComment
@@ -1136,6 +1152,8 @@ struct Node
       // (<expr>) { <scope> }
       struct NodeWhile          node_while;
       struct NodeIf             node_if;
+      struct NodeElseIf         node_else_if;
+      struct NodeElse           node_else;
 
       struct NodeFunctionCall   node_function_call;
 
@@ -1366,6 +1384,7 @@ parser_parse_expression(struct Parser* self)
          {
             PARENT->data.node_binary.left = LEFT_CHILD;
             PARENT = NULL;
+            // NOTE/TODO: definitely suboptimal
             TRAVERSAL_ROOT = ROOT;
          }
       }
@@ -1411,6 +1430,7 @@ parser_parse_variable_bind(struct Parser* self)
 struct Node*
 parser_parse_function_call(struct Parser* self)
 {
+   printf("fn inn\n");
    struct Node* node = node_create();
    node->kind = NodeFunctionCall;
 
@@ -1418,11 +1438,13 @@ parser_parse_function_call(struct Parser* self)
    node->data.node_function_call.identifier_ptr = self->current_token;
    parser_advance(self);
 
+   parser_assert(self, ParenOpen);
+   parser_advance(self);
+   
    // NOTE/TODO: implement zero-argument functions, either parser_parse_expression has to
    // or in here. maybe some sort of default "unit" rust-like bs (hopefully not)
    struct Node* call_expr = parser_parse_expression(self);
    node->data.node_function_call.call_expr = call_expr;
-   parser_advance(self);
 
    parser_assert(self, ParenClose);
    parser_advance(self);
@@ -1453,9 +1475,66 @@ parser_parse_variable_rebind(struct Parser* self)
       return node;
 }
 
+struct Node *parser_parse_scope(struct Parser *self);
+
+struct Node *
+parser_parse_if(struct Parser *self)
+{
+   struct Node *node = node_create();
+
+   parser_assert(self, IfKeyword);
+   node->data.node_if.token_ptr = self->current_token;
+   parser_advance(self);
+
+   parser_assert(self, ParenOpen);
+   parser_advance(self);
+
+   struct Node* expr_node = parser_parse_expression(self);
+
+   parser_assert(self, ParenClose);
+   parser_advance(self);
+
+   parser_assert(self, BracketOpen);
+   parser_advance(self);
+
+   struct Node* if_scope = parser_parse_scope(self);
+
+   parser_assert(self, BracketClose);
+   parser_advance(self);
+
+   node->kind = NodeIf;
+   node->data.node_if.condition_expr = expr_node;
+   node->data.node_if.scope = if_scope;
+
+   // potential else if?
+   // while(parser_accept)
+   if(parser_accept(self, ElseKeyword))
+   {
+      struct Node *else_node = node_create();
+      else_node->kind = NodeElse;
+      else_node->data.node_else.token_ptr = self->current_token;
+      parser_advance(self);
+
+      parser_assert(self, BracketOpen);
+      parser_advance(self);
+
+      struct Node* else_scope = parser_parse_scope(self);
+
+      parser_assert(self, BracketClose);
+      parser_advance(self);
+   
+      else_node->data.node_else.scope = else_scope;
+
+      node->data.node_if.else_ptr = else_node;
+   }
+
+   return node;
+}
+
 struct Node *
 parser_parse_scope(struct Parser *self)
 {
+   printf("scope\n");
    struct Node* scope = node_create();
    scope->kind = NodeScope;
    scope->data.node_scope.nodes_ptr = vector_create(sizeof(struct Node*));
@@ -1469,14 +1548,13 @@ parser_parse_scope(struct Parser *self)
       }
       else if(parser_accept(self, Identifier) && parser_is_next(self, ParenOpen))
       {
+         printf("fn\n");
          node = parser_parse_function_call(self);
          parser_assert(self, StatementEnd);
          parser_advance(self);
       }
       else if(parser_accept(self, Identifier))
       {
-         // printf("aha\n");
-         // ASSERT()
          node = parser_parse_variable_rebind(self);
       }
       else if(self->current_token->kind == WhileKeyword)
@@ -1491,7 +1569,6 @@ parser_parse_scope(struct Parser *self)
          parser_advance(self);
 
          struct Node* expr_node = parser_parse_expression(self);
-         // abort();
 
          parser_assert(self, ParenClose);
          parser_advance(self);
@@ -1510,31 +1587,8 @@ parser_parse_scope(struct Parser *self)
       }
       else if(self->current_token->kind == IfKeyword)
       {
-         node = node_create();
-
-         parser_assert(self, IfKeyword);
-         node->data.node_if.token_ptr = self->current_token;
-         parser_advance(self);
-
-         parser_assert(self, ParenOpen);
-         parser_advance(self);
-
-         struct Node* expr_node = parser_parse_expression(self);
-
-         parser_assert(self, ParenClose);
-         parser_advance(self);
-
-         parser_assert(self, BracketOpen);
-         parser_advance(self);
-
-         struct Node* if_scope = parser_parse_scope(self);
-      
-         parser_assert(self, BracketClose);
-         parser_advance(self);
-
-         node->kind = NodeIf;
-         node->data.node_if.condition_expr = expr_node;
-         node->data.node_if.scope = if_scope;
+         printf("if\n");
+         node = parser_parse_if(self);
       }
       else if(self->current_token->kind == Comment)
       {
@@ -1572,7 +1626,7 @@ parser_parse(struct Parser* self)
 
 /* part main */
 
-// NOTE/TODO: horrendous code but it's just (maybe not JUST!) debuggin
+// NOTE/TODO: horrendous code but it's just (maybe not JUST!) debugging
 // clean up sometime (sometime = never)
 void
 debug_graphviz_node(struct Node* node, FILE *file)
@@ -1630,7 +1684,27 @@ debug_graphviz_node(struct Node* node, FILE *file)
 
       ASSERT(child_bytes_written > 0);
    }
+   else if(node->kind == NodeFunctionCall)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeFunctionCall: %.*s \"];";
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_function_call.identifier_ptr->len, node->data.node_function_call.identifier_ptr->value_ptr);
+      
+      ASSERT(bytes_written > 0);
+      fwrite(text, sizeof(char), bytes_written, file);
 
+      debug_graphviz_node(node->data.node_function_call.call_expr, file);
+      char call_expr_text[256];
+      char call_expr_literal[] = "\n    %lu -> %lu;";
+
+      struct Node* call_expr_node = node->data.node_function_call.call_expr;
+      int call_expr_bytes_written = snprintf(call_expr_text, sizeof(call_expr_text), call_expr_literal, (uintptr_t*)node, (uintptr_t*)call_expr_node);
+
+      fwrite(call_expr_text, sizeof(char), call_expr_bytes_written, file);
+
+      ASSERT(call_expr_bytes_written > 0);
+   }   
    else if(node->kind == NodeVariableRebind)
    {
       char text[256];
@@ -1692,6 +1766,7 @@ debug_graphviz_node(struct Node* node, FILE *file)
       int bytes_written = -1;       
 
       // escape " " in string;
+      // NOTE/TODO: does not escape anything else e.g. \n which graphviz will expect (and shouldnt)
       if(node->data.node_value.token_ptr->kind == StringLiteral)
       {
          size_t str_len = node->data.node_value.token_ptr->len;
@@ -1705,10 +1780,8 @@ debug_graphviz_node(struct Node* node, FILE *file)
       {
 
          bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
-                                      (int) node->data.node_value.token_ptr->len, node->data.node_value.token_ptr->value_ptr);               
-         
+                                      (int) node->data.node_value.token_ptr->len, node->data.node_value.token_ptr->value_ptr);                    
       }
-
 
       ASSERT(bytes_written > 0);
       fwrite(text, sizeof(char), bytes_written, file);
@@ -1755,7 +1828,6 @@ debug_graphviz_node(struct Node* node, FILE *file)
       
       debug_graphviz_node(node->data.node_while.scope, file);      
    }
-
    else if(node->kind == NodeIf)
    {
       char text[256];
@@ -1773,7 +1845,7 @@ debug_graphviz_node(struct Node* node, FILE *file)
       int condition_expr_node_bytes_written = snprintf(condition_expr_text, sizeof(condition_expr_text), condition_expr_literal, (uintptr_t*)node, (uintptr_t*)condition_expr_node);
       fwrite(condition_expr_text, sizeof(char), condition_expr_node_bytes_written, file);
 
-      ASSERT(condition_expr_node_bytes_written > 0);      
+      ASSERT(condition_expr_node_bytes_written > 0);
       
       fwrite(text, sizeof(char), bytes_written, file);
       debug_graphviz_node(node->data.node_if.condition_expr, file);
@@ -1782,12 +1854,41 @@ debug_graphviz_node(struct Node* node, FILE *file)
       char scope_expr_literal[] = "\n    %lu -> %lu;";
       struct Node* scope_expr_node = node->data.node_if.scope;
       int scope_expr_node_bytes_written = snprintf(scope_expr_text, sizeof(scope_expr_text), scope_expr_literal, (uintptr_t*)node, (uintptr_t*)scope_expr_node);
+      fwrite(scope_expr_text, sizeof(char), scope_expr_node_bytes_written, file);      
+
+      ASSERT(scope_expr_node_bytes_written > 0);      
+      debug_graphviz_node(node->data.node_if.scope, file);
+
+      char else_text[256];
+      char else_literal[] = "\n    %lu -> %lu;";
+      struct Node* else_node = node->data.node_if.else_ptr;
+      int else_node_bytes_written = snprintf(else_text, sizeof(else_text), else_literal, (uintptr_t*)node, (uintptr_t*)else_node);
+      fwrite(else_text, sizeof(char), else_node_bytes_written, file);      
+
+      ASSERT(else_node_bytes_written > 0);      
+      debug_graphviz_node(node->data.node_if.else_ptr, file);      
+   }
+   else if(node->kind == NodeElse)
+   {
+      printf("aha\n");
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeElse: %.*s \"];";
+
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_else.token_ptr->len, node->data.node_else.token_ptr->value_ptr);
+
+      ASSERT(bytes_written > 0);
+      fwrite(text, sizeof(char), bytes_written, file);
+      
+      char scope_expr_text[256];
+      char scope_expr_literal[] = "\n    %lu -> %lu;";
+      struct Node* scope_expr_node = node->data.node_else.scope;
+      int scope_expr_node_bytes_written = snprintf(scope_expr_text, sizeof(scope_expr_text), scope_expr_literal, (uintptr_t*)node, (uintptr_t*)scope_expr_node);
       fwrite(scope_expr_text, sizeof(char), scope_expr_node_bytes_written, file);
 
       ASSERT(scope_expr_node_bytes_written > 0);      
-      
-      debug_graphviz_node(node->data.node_if.scope, file);      
-   }
+      debug_graphviz_node(node->data.node_else.scope, file);      
+   }   
    
 }
 

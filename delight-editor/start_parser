@@ -117,6 +117,12 @@ if (finalScore > threshold && isActive) {
     print("Status: PASSED\n");
     print(username);
 }
+
+
+ else {
+    print(username);
+    
+}
 \\ magic compiler blockade
 
 else {
