@@ -1623,7 +1623,7 @@ debug_graphviz(struct Node *root)
       abort();
    }
 
-   char start[] = "digraph {\n    node[shape=box];";
+   char start[] = "digraph {\n    bgcolor=\"#888888\"\n     node[shape=box];";
    fwrite(start, sizeof(char), sizeof(start), graphviz_file);
 
    debug_graphviz_node(root, graphviz_file);
