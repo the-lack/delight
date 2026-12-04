@@ -35,7 +35,6 @@ do {                                     \
    X(BoolKeyword,    "bool")   \
    X(IfKeyword,      "if")     \
    X(ElseKeyword,    "else")   \
-   X(PrintKeyword,   "print")  \
    X(WhileKeyword,   "while")  \
    X(TrueKeyword,    "true")   \
    X(FalseKeyword,   "false")  \
@@ -951,13 +950,16 @@ lexer_lex(struct Lexer* self)
 }
 
 /* part parser */
-#define NODE_TYPES           \
-        X(NodeScope)         \
-        X(NodeVariableBind)  \
-        X(NodeValue)         \
-        X(NodeUnary)         \
-        X(NodeBinary)        \
-        X(NodeIf)            \
+#define NODE_TYPES            \
+        X(NodeScope)          \
+        X(NodeVariableBind)   \
+        X(NodeComment)        \
+        X(NodeVariableRebind) \
+        X(NodeValue)          \
+        X(NodeUnary)          \
+        X(NodeBinary)         \
+        X(NodeIf)             \
+        X(NodeFunctionCall)   \
         X(NodeWhile)         
 
 enum NodeKind
@@ -1057,15 +1059,21 @@ struct NodeVariableBind
 {
    struct Token* identifier_ptr;
    struct Token* type_ptr;
-   struct Node* value_expr_ptr;
+   struct Node*  value_expr_ptr;
+};
+
+struct NodeVariableRebind
+{
+   struct Token* identifier_ptr;
+   struct Node*  value_expr_ptr;
 };
 
 struct NodeBinary
 {
-   struct Token* token_ptr;
+   struct Token*   token_ptr;
    struct Operator operator;
-   struct Node*  left;
-   struct Node*  right;
+   struct Node*    left;
+   struct Node*    right;
 };
 
 struct NodeUnary
@@ -1082,31 +1090,57 @@ struct NodeValue
 struct NodeWhile
 {
    struct Token* token_ptr;
-   struct Node* condition_expr;
-   struct Node* scope;
+   struct Node*  condition_expr;
+   struct Node*  scope;
 };
+
+struct NodeFunctionCall
+{
+   struct Token* identifier_ptr;
+   struct Node*  call_expr;
+};
+
 
 struct NodeIf
 {
    struct Token* token_ptr;
-   struct Node* condition_expr;
-   struct Node* scope;
+   struct Node*  condition_expr;
+   struct Node*  scope;
 };
 
+struct NodeComment
+{
+   struct Token* token_ptr;
+};
 
 struct Node
 {
    enum NodeKind kind;
 
+   // NOTE/TODO: data variable is kinda awkward
    union
    {
-      struct NodeScope        node_scope;
-      struct NodeVariableBind node_variable_bind;
-      struct NodeBinary       node_binary;
-      struct NodeUnary        node_unary;
-      struct NodeValue        node_value;
-      struct NodeWhile        node_while;
-      struct NodeIf           node_if;
+      struct NodeScope          node_scope;
+
+      // NOTE/TODO: are separate nodes for bind and rebind needed?
+      struct NodeVariableBind   node_variable_bind;
+      struct NodeVariableRebind node_variable_rebind;
+
+      struct NodeBinary         node_binary;
+
+      // NOTE/TODO: implement unary, like actually
+      struct NodeUnary          node_unary;
+      struct NodeValue          node_value;
+
+      // NOTE/TODO: while and ifare very similar, should merge?
+      // (<expr>) { <scope> }
+      struct NodeWhile          node_while;
+      struct NodeIf             node_if;
+
+      struct NodeFunctionCall   node_function_call;
+
+      // NOTE/TODO: rethink whether there needs to be a coment node
+      struct NodeComment        node_comment;
    } data;
 };
 
@@ -1213,6 +1247,25 @@ parser_accept(struct Parser* self, enum TokenKind expected_kind)
 
    return false;
 }
+
+bool
+parser_is_next(struct Parser* self, enum TokenKind expected_kind)
+{
+   // no tokens after end of tokens. ever.
+   if(self->current_token == EndOfTokens)
+   {
+      ASSERT(self->token_index == self->tokens->element_count - 1);
+      return false;
+   }
+
+   struct Token* next = vector_get(self->tokens, self->token_index + 1);
+
+   // NOTE/TODO: what should asserts serve as?
+   ASSERT(next != NULL);
+
+   return next->kind == expected_kind;
+}
+
 
 bool
 parser_accept_one_of(struct Parser* self, enum TokenKind *expected_kinds, size_t count)
@@ -1355,6 +1408,51 @@ parser_parse_variable_bind(struct Parser* self)
       return node;
 }
 
+struct Node*
+parser_parse_function_call(struct Parser* self)
+{
+   struct Node* node = node_create();
+   node->kind = NodeFunctionCall;
+
+   parser_assert(self, Identifier);
+   node->data.node_function_call.identifier_ptr = self->current_token;
+   parser_advance(self);
+
+   // NOTE/TODO: implement zero-argument functions, either parser_parse_expression has to
+   // or in here. maybe some sort of default "unit" rust-like bs (hopefully not)
+   struct Node* call_expr = parser_parse_expression(self);
+   node->data.node_function_call.call_expr = call_expr;
+   parser_advance(self);
+
+   parser_assert(self, ParenClose);
+   parser_advance(self);
+
+   return node;
+}
+
+struct Node*
+parser_parse_variable_rebind(struct Parser* self)
+{
+      struct Node* node = node_create();
+      node->kind = NodeVariableRebind;
+
+      parser_assert(self, Identifier);
+      node->data.node_variable_rebind.identifier_ptr = self->current_token;
+      parser_advance(self);
+
+      parser_assert(self, Assignment);
+      parser_advance(self);
+
+      struct Node* expression = parser_parse_expression(self);
+      ASSERT(expression != NULL);
+      node->data.node_variable_rebind.value_expr_ptr = expression;
+
+      parser_assert(self, StatementEnd);
+      parser_advance(self);
+
+      return node;
+}
+
 struct Node *
 parser_parse_scope(struct Parser *self)
 {
@@ -1368,6 +1466,18 @@ parser_parse_scope(struct Parser *self)
       if(parser_accept_one_of(self, types, sizeof(types)))
       {
          node = parser_parse_variable_bind(self);
+      }
+      else if(parser_accept(self, Identifier) && parser_is_next(self, ParenOpen))
+      {
+         node = parser_parse_function_call(self);
+         parser_assert(self, StatementEnd);
+         parser_advance(self);
+      }
+      else if(parser_accept(self, Identifier))
+      {
+         // printf("aha\n");
+         // ASSERT()
+         node = parser_parse_variable_rebind(self);
       }
       else if(self->current_token->kind == WhileKeyword)
       {
@@ -1426,6 +1536,14 @@ parser_parse_scope(struct Parser *self)
          node->data.node_if.condition_expr = expr_node;
          node->data.node_if.scope = if_scope;
       }
+      else if(self->current_token->kind == Comment)
+      {
+         node = node_create();
+         parser_assert(self, Comment);
+         node->kind = NodeComment;
+         node->data.node_comment.token_ptr = self->current_token;
+         parser_advance(self);
+      }      
       else
       {
          break;
@@ -1453,6 +1571,9 @@ parser_parse(struct Parser* self)
 }
 
 /* part main */
+
+// NOTE/TODO: horrendous code but it's just (maybe not JUST!) debuggin
+// clean up sometime (sometime = never)
 void
 debug_graphviz_node(struct Node* node, FILE *file)
 {
@@ -1499,7 +1620,6 @@ debug_graphviz_node(struct Node* node, FILE *file)
       fwrite(text, sizeof(char), bytes_written, file);
 
       debug_graphviz_node(node->data.node_variable_bind.value_expr_ptr, file);
-      printf("%s kind", node_kind_to_str(node->data.node_variable_bind.value_expr_ptr->kind));
       char child_text[256];
       char child_literal[] = "\n    %lu -> %lu;";
 
@@ -1510,6 +1630,29 @@ debug_graphviz_node(struct Node* node, FILE *file)
 
       ASSERT(child_bytes_written > 0);
    }
+
+   else if(node->kind == NodeVariableRebind)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeVariableBind: %.*s \"];";
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_variable_rebind.identifier_ptr->len, node->data.node_variable_rebind.identifier_ptr->value_ptr);
+      
+      ASSERT(bytes_written > 0);
+      fwrite(text, sizeof(char), bytes_written, file);
+
+      debug_graphviz_node(node->data.node_variable_rebind.value_expr_ptr, file);
+      char child_text[256];
+      char child_literal[] = "\n    %lu -> %lu;";
+
+      struct Node* child_node = node->data.node_variable_rebind.value_expr_ptr;
+      int child_bytes_written = snprintf(child_text, sizeof(child_text), child_literal, (uintptr_t*)node, (uintptr_t*)child_node);
+
+      fwrite(child_text, sizeof(char), child_bytes_written, file);
+
+      ASSERT(child_bytes_written > 0);
+   }
+   
    else if(node->kind == NodeBinary)
    {
       char text[256];
@@ -1546,8 +1689,37 @@ debug_graphviz_node(struct Node* node, FILE *file)
       char text[256];
       char literal[] = "\n    %lu [label=\"NodeValue: %.*s \"];";
 
+      int bytes_written = -1;       
+
+      // escape " " in string;
+      if(node->data.node_value.token_ptr->kind == StringLiteral)
+      {
+         size_t str_len = node->data.node_value.token_ptr->len;
+         ASSERT(str_len >= 2);
+         ASSERT(node->data.node_value.token_ptr->value_ptr[0] == '"');
+         ASSERT(node->data.node_value.token_ptr->value_ptr[str_len - 1] == '"');
+
+         bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node, (int) str_len - 2, node->data.node_value.token_ptr->value_ptr + 1);
+      }
+      else
+      {
+
+         bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                      (int) node->data.node_value.token_ptr->len, node->data.node_value.token_ptr->value_ptr);               
+         
+      }
+
+
+      ASSERT(bytes_written > 0);
+      fwrite(text, sizeof(char), bytes_written, file);
+   }
+   else if(node->kind == NodeComment)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeComment: %.*s \"];";
+
       int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
-                                   (int) node->data.node_value.token_ptr->len, node->data.node_value.token_ptr->value_ptr);      
+                                   (int) node->data.node_comment.token_ptr->len, node->data.node_comment.token_ptr->value_ptr);      
       ASSERT(bytes_written > 0);
       fwrite(text, sizeof(char), bytes_written, file);
    }
