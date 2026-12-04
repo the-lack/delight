@@ -40,6 +40,8 @@ do {                                     \
    X(TrueKeyword,    "true")   \
    X(FalseKeyword,   "false")  \
    X(ReturnKeyword,  "return")
+// NOTE/TODO: make true & false keyword just boolean literals
+// btw: what is a keyword? what is a literal?
 
 #define TOKENS             \
    X(NoneYet,        NULL) \
@@ -48,7 +50,6 @@ do {                                     \
    X(IntegerLiteral, NULL) \
    X(FloatLiteral,   NULL) \
    X(StringLiteral,  NULL) \
-   X(BooleanLiteral, NULL) \
    X(Comment,        NULL) \
    X(MoreThan,       NULL) \
    X(LessThan,       NULL) \
@@ -953,7 +954,7 @@ lexer_lex(struct Lexer* self)
 #define NODE_TYPES           \
         X(NodeScope)         \
         X(NodeVariableBind)  \
-        X(NodeInteger)       \
+        X(NodeValue)         \
         X(NodeUnary)         \
         X(NodeBinary)        \
         X(NodeIf)            \
@@ -1073,7 +1074,7 @@ struct NodeUnary
    struct Node*  child;
 };
 
-struct NodeInteger
+struct NodeValue
 {
    struct Token* token_ptr;
 };
@@ -1103,7 +1104,7 @@ struct Node
       struct NodeVariableBind node_variable_bind;
       struct NodeBinary       node_binary;
       struct NodeUnary        node_unary;
-      struct NodeInteger      node_integer;
+      struct NodeValue        node_value;
       struct NodeWhile        node_while;
       struct NodeIf           node_if;
    } data;
@@ -1231,6 +1232,8 @@ parser_accept_one_of(struct Parser* self, enum TokenKind *expected_kinds, size_t
 }
 
 
+enum TokenKind types[] = { IntegerKeyword, StringKeyword, FloatKeyword, BoolKeyword };
+
 
 // NOTE: add support for:
 // - parenthesized expressions (2 + 2)
@@ -1242,13 +1245,14 @@ struct Node*
 parser_parse_expression(struct Parser* self)
 {
    struct Node* ROOT = NULL;
+   enum TokenKind expressionable_values[] = { IntegerLiteral, StringLiteral, FloatLiteral, TrueKeyword, FalseKeyword, Identifier };
 
    while(true)
    {
-      parser_assert(self, IntegerLiteral);
+      parser_assert_one_of(self, expressionable_values, sizeof(expressionable_values));
       struct Node* expr_node = node_create();
-      expr_node->kind                        = NodeInteger;
-      expr_node->data.node_integer.token_ptr = self->current_token;
+      expr_node->kind                      = NodeValue;
+      expr_node->data.node_value.token_ptr = self->current_token;
       parser_advance(self);
 
       if(ROOT == NULL)
@@ -1329,7 +1333,8 @@ parser_parse_variable_bind(struct Parser* self)
       struct Node* node = node_create();
       node->kind = NodeVariableBind;
 
-      parser_assert(self, IntegerKeyword);
+      parser_assert_one_of(self, types, sizeof(types));
+
       node->data.node_variable_bind.type_ptr = self->current_token;
       parser_advance(self);
 
@@ -1360,7 +1365,7 @@ parser_parse_scope(struct Parser *self)
    while(true)
    {
       struct Node* node = NULL;
-      if(self->current_token->kind == IntegerKeyword)
+      if(parser_accept_one_of(self, types, sizeof(types)))
       {
          node = parser_parse_variable_bind(self);
       }
@@ -1376,6 +1381,7 @@ parser_parse_scope(struct Parser *self)
          parser_advance(self);
 
          struct Node* expr_node = parser_parse_expression(self);
+         // abort();
 
          parser_assert(self, ParenClose);
          parser_advance(self);
@@ -1535,13 +1541,13 @@ debug_graphviz_node(struct Node* node, FILE *file)
       
       debug_graphviz_node(node->data.node_binary.right, file);      
    }
-   else if(node->kind == NodeInteger)
+   else if(node->kind == NodeValue)
    {
       char text[256];
-      char literal[] = "\n    %lu [label=\"NodeInteger: %.*s \"];";
+      char literal[] = "\n    %lu [label=\"NodeValue: %.*s \"];";
 
       int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
-                                   (int) node->data.node_integer.token_ptr->len, node->data.node_integer.token_ptr->value_ptr);      
+                                   (int) node->data.node_value.token_ptr->len, node->data.node_value.token_ptr->value_ptr);      
       ASSERT(bytes_written > 0);
       fwrite(text, sizeof(char), bytes_written, file);
    }
