@@ -128,16 +128,15 @@ else if(false) {
 else {
     print("Status: FAILED\n");
 }
-\\ magic compiler blockade
 
 
-// 4. Iteration (while loop) with arithmetic, assignment, and modulo operators
+# 4. Iteration (while loop) with arithmetic, assignment, and modulo operators
 int counter = 0;
 int accumulator = 0;
 
 while (counter < 5) {
     if (counter % 2 == 0) {
-        accumulator = accumulator + (counter * 10);
+        accumulator = accumulator + counter * 10;
     } else {
         accumulator = accumulator - 5;
     }
@@ -145,13 +144,14 @@ while (counter < 5) {
 }
 
 
-// 5. Final state check and reporting
+# 5. Final state check and reporting
 if (accumulator != 0) {
     print("Loop execution completed successfully.\n");
 } else {
     print("Loop execution yielded zero.\n");
 }
 
+\\ magic compiler blockade
 if(!accumulator)
 {
     print("hey");
