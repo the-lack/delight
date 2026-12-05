@@ -986,8 +986,9 @@ enum NodeKind
    X(OperatorMult,        12, LEFT,  MultOperator)          \
    X(OperatorDiv,         12, LEFT,  DivOperator)           \
    X(OperatorMod,         12, LEFT,  ModOperator)           \
-   X(OperatorExp,         13, RIGHT, ExpOperator)           
-/*    X(OperatorNeg,         40, NONE,  NegationOperator) - infix operator*/
+   X(OperatorExp,         13, RIGHT, ExpOperator)           \
+   X(OperatorNeg,         -1, NONE,  Negation)
+   // NOTE/TODO: neg operator precedence is not used anywhere
 
 
 enum OperatorKind
@@ -1082,6 +1083,7 @@ struct NodeUnary
 {
    struct Token* token_ptr;
    struct Node*  child;
+   struct Operator operator;
 };
 
 struct NodeValue
@@ -1321,10 +1323,29 @@ parser_parse_expression(struct Parser* self)
 
    while(true)
    {
+      // NOTE/TODO: !!!!abc won't work. sucks.
+      struct Node *unary_prefix_node = NULL;
+      if(parser_accept(self, Negation))
+      {
+         unary_prefix_node  = node_create();
+         struct Operator op = token_to_operator(self->current_token->kind);
+
+         unary_prefix_node->kind                      = NodeUnary;
+         unary_prefix_node->data.node_unary.token_ptr = self->current_token;
+         unary_prefix_node->data.node_unary.operator  = op;
+         parser_advance(self);
+      }
+
       parser_assert_one_of(self, expressionable_values, sizeof(expressionable_values));
-      struct Node* expr_node = node_create();
+      struct Node* expr_node               = node_create();
       expr_node->kind                      = NodeValue;
       expr_node->data.node_value.token_ptr = self->current_token;
+
+      if(unary_prefix_node != NULL)
+      {
+         unary_prefix_node->data.node_unary.child = expr_node;
+         expr_node = unary_prefix_node;
+      }
       parser_advance(self);
 
       if(ROOT == NULL)
@@ -1361,6 +1382,9 @@ parser_parse_expression(struct Parser* self)
    struct Node* PARENT = NULL;
    struct Node* TRAVERSAL_ROOT = ROOT;
 
+   // NOTE/TODO: traverses only binary nodes.
+   // priority of unary nodes although specified in OPERATORS comes from the way
+   // tree is built during construction.
    while(TRAVERSAL_ROOT->kind == NodeBinary && TRAVERSAL_ROOT->data.node_binary.left->kind == NodeBinary)
    {
       struct Node* LEFT_CHILD = TRAVERSAL_ROOT->data.node_binary.left;
@@ -1798,6 +1822,28 @@ debug_graphviz_node(struct Node* node, FILE *file)
       
       debug_graphviz_node(node->data.node_binary.right, file);      
    }
+   else if(node->kind == NodeUnary)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeUnary: %.*s \"];";
+
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_unary.token_ptr->len, node->data.node_unary.token_ptr->value_ptr);
+      
+      ASSERT(bytes_written > 0);
+
+      char child_text[256];
+      char child_literal[] = "\n    %lu -> %lu;";
+      struct Node* child_node = node->data.node_unary.child;
+      int child_bytes_written = snprintf(child_text, sizeof(child_text), child_literal, (uintptr_t*)node, (uintptr_t*)child_node);
+      fwrite(child_text, sizeof(char), child_bytes_written, file);
+
+      ASSERT(child_bytes_written > 0);      
+      
+      fwrite(text, sizeof(char), bytes_written, file);
+      debug_graphviz_node(node->data.node_unary.child, file);
+
+   }   
    else if(node->kind == NodeValue)
    {
       char text[256];

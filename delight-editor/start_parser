@@ -151,12 +151,13 @@ if (accumulator != 0) {
     print("Loop execution yielded zero.\n");
 }
 
-\\ magic compiler blockade
-if(!accumulator)
+
+if(!skibidi)
 {
     print("hey");
 }
 
+\\ magic compiler blockade
 
 
 // pause
