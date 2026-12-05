@@ -157,16 +157,19 @@ if(!skibidi)
     print("hey");
 }
 
-\\ magic compiler blockade
 
 
-// pause
+# pause
 
-int add(int a, int b) {
+int rozkminka;
+
+int add(int a, int b)
+{
 	int c = a + b;
-	return c;
+    return 1;
 }
 
+\\ magic compiler blockade
 
 
 int my_var = add(1, 2);

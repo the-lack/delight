@@ -950,18 +950,20 @@ lexer_lex(struct Lexer* self)
 }
 
 /* part parser */
-#define NODE_TYPES            \
-        X(NodeScope)          \
-        X(NodeVariableBind)   \
-        X(NodeComment)        \
-        X(NodeVariableRebind) \
-        X(NodeValue)          \
-        X(NodeUnary)          \
-        X(NodeBinary)         \
-        X(NodeIf)             \
-        X(NodeElseIf)         \
-        X(NodeElse)           \
-        X(NodeFunctionCall)   \
+#define NODE_TYPES                         \
+        X(NodeScope)                       \
+        X(NodeVariableBind)                \
+        X(NodeComment)                     \
+        X(NodeVariableRebind)              \
+        X(NodeValue)                       \
+        X(NodeUnary)                       \
+        X(NodeBinary)                      \
+        X(NodeIf)                          \
+        X(NodeElseIf)                      \
+        X(NodeElse)                        \
+        X(NodeFunctionCall)                \
+        X(NodeFunctionDefinition)          \
+        X(NodeFunctionArgumentDeclaration) \
         X(NodeWhile)         
 
 enum NodeKind
@@ -987,7 +989,7 @@ enum NodeKind
    X(OperatorDiv,         12, LEFT,  DivOperator)           \
    X(OperatorMod,         12, LEFT,  ModOperator)           \
    X(OperatorExp,         13, RIGHT, ExpOperator)           \
-   X(OperatorNeg,         -1, NONE,  Negation)
+   X(OperatorNeg,         2137, NONE,  Negation)
    // NOTE/TODO: neg operator precedence is not used anywhere
 
 
@@ -1104,6 +1106,24 @@ struct NodeFunctionCall
    struct Node*  call_expr;
 };
 
+struct NodeFunctionDefinition
+{
+   struct Token* type_ptr;
+   struct Token* identifier_ptr;
+   struct vector* arg_list;
+
+   // NOTE/TODO: functions can have other functions?
+   // should all scopes be equal?
+   // module scope, function scope, loop scope
+   struct Node* scope;
+};
+
+struct NodeFunctionArgumentDeclaration
+{
+   struct Token* type_ptr;
+   struct Token* identifier_ptr;
+};
+
 struct NodeIf
 {
    struct Token*   token_ptr;
@@ -1111,6 +1131,12 @@ struct NodeIf
    struct Node*    scope;
    struct vector*  else_ifs;
    struct Node*    else_ptr;
+};
+
+struct NodeReturn
+{
+   struct Token*   token_ptr;
+   struct Node*    return_expr;
 };
 
 struct NodeElseIf
@@ -1158,9 +1184,13 @@ struct Node
       struct NodeElseIf         node_else_if;
       struct NodeElse           node_else;
 
-      struct NodeFunctionCall   node_function_call;
+      // NOTE/TODO: probably overcomplicated
+      struct NodeFunctionCall  node_function_call;
+      struct NodeFunctionDefinition node_function_definition;
+      struct NodeFunctionArgumentDeclaration node_function_argument_declaration;
+      struct NodeReturn node_return;
 
-      // NOTE/TODO: rethink whether there needs to be a coment node
+      // NOTE/TODO: rethink whether there needs to be a comment node
       struct NodeComment        node_comment;
    } data;
 };
@@ -1289,6 +1319,22 @@ parser_is_next(struct Parser* self, enum TokenKind expected_kind)
 
 
 bool
+parser_accept_lookahead_of(struct Parser* self, size_t lookahead, enum TokenKind expected_kind)
+{
+   if(self->token_index + lookahead >= self->tokens->element_count)
+   {
+      return false;   
+   }
+
+   struct Token* next = vector_get(self->tokens, self->token_index + lookahead);
+
+   // NOTE/TODO: what should asserts serve as?
+   ASSERT(next != NULL);
+
+   return next->kind == expected_kind;
+}
+
+bool
 parser_accept_one_of(struct Parser* self, enum TokenKind *expected_kinds, size_t count)
 {
    bool found = false;
@@ -1312,6 +1358,8 @@ enum TokenKind types[] = { IntegerKeyword, StringKeyword, FloatKeyword, BoolKeyw
 // NOTE: add support for:
 // - parenthesized expressions (2 + 2)
 // - negative integers         2 + (-2)
+// - function results?         int a = func(1, 2);
+// - functions?                <func type> a = func;
 struct Node*
 parser_parse_expression(struct Parser* self)
 {
@@ -1421,6 +1469,8 @@ parser_parse_expression(struct Parser* self)
    return ROOT;
 }
 
+struct Node *parser_parse_scope(struct Parser *self);
+
 struct Node*
 parser_parse_variable_bind(struct Parser* self)
 {
@@ -1436,17 +1486,102 @@ parser_parse_variable_bind(struct Parser* self)
       node->data.node_variable_bind.identifier_ptr = self->current_token;
       parser_advance(self);
 
-      parser_assert(self, Assignment);
-      parser_advance(self);
-
-      struct Node* expression = parser_parse_expression(self);
-      ASSERT(expression != NULL);
-      node->data.node_variable_bind.value_expr_ptr = expression;
+      if(parser_accept(self, Assignment))
+      {
+         parser_advance(self);
+         struct Node* expression = parser_parse_expression(self);
+         ASSERT(expression != NULL);
+         node->data.node_variable_bind.value_expr_ptr = expression;
+      }
+      else
+      {
+         node->data.node_variable_bind.value_expr_ptr = NULL;
+      }
 
       parser_assert(self, StatementEnd);
       parser_advance(self);
 
       return node;
+}
+
+struct Node *
+parser_parse_function_definition(struct Parser* self)
+{
+   struct Node* node = node_create();
+   node->kind = NodeFunctionDefinition;
+
+   parser_assert_one_of(self, types, sizeof(types));
+   node->data.node_function_definition.type_ptr = self->current_token;
+   parser_advance(self);
+
+   parser_assert(self, Identifier);
+   node->data.node_function_definition.identifier_ptr = self->current_token;
+   parser_advance(self);
+
+   parser_assert(self, ParenOpen);
+   parser_advance(self);
+
+   node->data.node_function_definition.arg_list = vector_create(sizeof(struct Node*));
+
+   while(parser_accept_one_of(self, types, sizeof(types)))
+   {
+      struct Node *argument_node = node_create();
+      argument_node->kind = NodeFunctionArgumentDeclaration;
+
+      argument_node->data.node_function_argument_declaration.type_ptr = self->current_token;
+      parser_advance(self);
+
+      argument_node->data.node_function_argument_declaration.identifier_ptr = self->current_token;
+      parser_advance(self);
+
+      ASSERT(node != NULL);
+      void* ptr_to_node_ptr = &argument_node;
+      vector_append(node->data.node_function_definition.arg_list, ptr_to_node_ptr);
+
+      if(parser_accept(self, Comma))
+      {
+         parser_advance(self);
+         continue;
+      }
+      else
+      {
+         break;
+      }
+   }
+
+   parser_assert(self, ParenClose);
+   parser_advance(self);
+
+   parser_assert(self, BracketOpen);
+   parser_advance(self);
+
+   struct Node* scope = parser_parse_scope(self);
+   ASSERT(scope != NULL);
+   node->data.node_function_definition.scope = scope;
+
+   parser_assert(self, ReturnKeyword);
+   parser_advance(self);
+
+   if(parser_accept(self, StatementEnd))
+   {
+      parser_advance(self);
+   }
+   else
+   {
+      struct Node *return_expr = parser_parse_expression(self);
+
+      ASSERT(node != NULL);
+      void* ptr_to_node_ptr = &return_expr;
+      vector_append(node->data.node_function_definition.scope->data.node_scope.nodes_ptr, ptr_to_node_ptr);
+
+      parser_assert(self, StatementEnd);
+      parser_advance(self);
+   }
+
+   parser_assert(self, BracketClose);
+   parser_advance(self);
+
+   return node;
 }
 
 struct Node*
@@ -1496,8 +1631,6 @@ parser_parse_variable_rebind(struct Parser* self)
 
       return node;
 }
-
-struct Node *parser_parse_scope(struct Parser *self);
 
 struct Node *
 parser_parse_if(struct Parser *self)
@@ -1603,9 +1736,17 @@ parser_parse_scope(struct Parser *self)
    while(true)
    {
       struct Node* node = NULL;
+
       if(parser_accept_one_of(self, types, sizeof(types)))
       {
-         node = parser_parse_variable_bind(self);
+         if(parser_accept_lookahead_of(self, 1, Identifier) && parser_accept_lookahead_of(self, 2, ParenOpen))
+         {
+            node = parser_parse_function_definition(self);
+         }
+         else
+         {
+            node = parser_parse_variable_bind(self);
+         }
       }
       else if(parser_accept(self, Identifier) && parser_is_next(self, ParenOpen))
       {
@@ -1967,7 +2108,6 @@ debug_graphviz_node(struct Node* node, FILE *file)
       }
       
    }
-
    else if(node->kind == NodeElseIf)
    {
       char text[256];
@@ -2018,7 +2158,62 @@ debug_graphviz_node(struct Node* node, FILE *file)
 
       ASSERT(scope_expr_node_bytes_written > 0);      
       debug_graphviz_node(node->data.node_else.scope, file);      
+   }
+   else if(node->kind == NodeFunctionDefinition)
+   {
+      printf("aha\n");
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeFunctionDefinition: %.*s %.*s \"];";
+
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_function_definition.type_ptr->len, node->data.node_function_definition.type_ptr->value_ptr,
+                                   (int) node->data.node_function_definition.identifier_ptr->len, node->data.node_function_definition.identifier_ptr->value_ptr);
+
+      ASSERT(bytes_written > 0);
+      fwrite(text, sizeof(char), bytes_written, file);
+      
+      char scope_expr_text[256];
+      char scope_expr_literal[] = "\n    %lu -> %lu;";
+      struct Node* scope_expr_node = node->data.node_function_definition.scope;
+      int scope_expr_node_bytes_written = snprintf(scope_expr_text, sizeof(scope_expr_text), scope_expr_literal, (uintptr_t*)node, (uintptr_t*)scope_expr_node);
+      fwrite(scope_expr_text, sizeof(char), scope_expr_node_bytes_written, file);
+
+      ASSERT(scope_expr_node_bytes_written > 0);      
+      debug_graphviz_node(node->data.node_function_definition.scope, file);
+
+      fwrite(text, sizeof(char), bytes_written, file);
+
+      for(size_t i = 0; i < node->data.node_function_definition.arg_list->element_count;i++)
+      {
+         struct Node* scope_child_node = *((struct Node**)vector_get(node->data.node_function_definition.arg_list, i));
+         debug_graphviz_node(scope_child_node, file);
+
+         char child_text[256];
+         char child_literal[] = "\n    %lu -> %lu;";
+
+         int child_bytes_written = snprintf(child_text, sizeof(child_text), child_literal, (uintptr_t*)node, (uintptr_t*)scope_child_node);
+
+         fwrite(child_text, sizeof(char), child_bytes_written, file);
+
+         ASSERT(child_bytes_written > 0);
+      }
+   }
+
+   else if(node->kind == NodeFunctionArgumentDeclaration)
+   {
+      printf("aha\n");
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeFunctionArgumentDeclaration: %.*s %.*s \"];";
+
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_function_argument_declaration.type_ptr->len, node->data.node_function_argument_declaration.type_ptr->value_ptr,
+                                   (int) node->data.node_function_argument_declaration.identifier_ptr->len, node->data.node_function_argument_declaration.identifier_ptr->value_ptr);
+
+      ASSERT(bytes_written > 0);
+      fwrite(text, sizeof(char), bytes_written, file);   
    }   
+
+   
    
 }
 
