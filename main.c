@@ -1312,9 +1312,6 @@ enum TokenKind types[] = { IntegerKeyword, StringKeyword, FloatKeyword, BoolKeyw
 // NOTE: add support for:
 // - parenthesized expressions (2 + 2)
 // - negative integers         2 + (-2)
-// - identifiers               int a = 2; int b = a + 2;
-// - floats
-// - float and integer compatibility (maybe?)
 struct Node*
 parser_parse_expression(struct Parser* self)
 {
@@ -1383,7 +1380,7 @@ parser_parse_expression(struct Parser* self)
    struct Node* TRAVERSAL_ROOT = ROOT;
 
    // NOTE/TODO: traverses only binary nodes.
-   // priority of unary nodes although specified in OPERATORS comes from the way
+   // priority/precedence of unary nodes although specified in OPERATORS comes from the way
    // tree is built during construction.
    while(TRAVERSAL_ROOT->kind == NodeBinary && TRAVERSAL_ROOT->data.node_binary.left->kind == NodeBinary)
    {
