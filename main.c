@@ -962,6 +962,7 @@ lexer_lex(struct Lexer* self)
         X(NodeElseIf)                      \
         X(NodeElse)                        \
         X(NodeFunctionCall)                \
+        X(NodeReturn)                      \
         X(NodeFunctionDefinition)          \
         X(NodeFunctionArgumentDeclaration) \
         X(NodeWhile)         
@@ -1571,25 +1572,6 @@ parser_parse_function_definition(struct Parser* self)
    ASSERT(scope != NULL);
    node->data.node_function_definition.scope = scope;
 
-   parser_assert(self, ReturnKeyword);
-   parser_advance(self);
-
-   if(parser_accept(self, StatementEnd))
-   {
-      parser_advance(self);
-   }
-   else
-   {
-      struct Node *return_expr = parser_parse_expression(self);
-
-      ASSERT(node != NULL);
-      void* ptr_to_node_ptr = &return_expr;
-      vector_append(node->data.node_function_definition.scope->data.node_scope.nodes_ptr, ptr_to_node_ptr);
-
-      parser_assert(self, StatementEnd);
-      parser_advance(self);
-   }
-
    parser_assert(self, BracketClose);
    parser_advance(self);
 
@@ -1754,7 +1736,6 @@ parser_parse_if(struct Parser *self)
 struct Node *
 parser_parse_scope(struct Parser *self)
 {
-   printf("scope\n");
    struct Node* scope = node_create();
    scope->kind = NodeScope;
    scope->data.node_scope.nodes_ptr = vector_create(sizeof(struct Node*));
@@ -1814,7 +1795,6 @@ parser_parse_scope(struct Parser *self)
       }
       else if(self->current_token->kind == IfKeyword)
       {
-         printf("if\n");
          node = parser_parse_if(self);
       }
       else if(self->current_token->kind == Comment)
@@ -1824,7 +1804,27 @@ parser_parse_scope(struct Parser *self)
          node->kind = NodeComment;
          node->data.node_comment.token_ptr = self->current_token;
          parser_advance(self);
-      }      
+      }
+      else if(parser_accept(self, ReturnKeyword))
+      {
+         node = node_create();
+         node->kind = NodeReturn;
+         node->data.node_return.token_ptr = self->current_token;
+         parser_advance(self);
+
+         if(!parser_accept(self, StatementEnd))
+         {
+            struct Node *return_expr = parser_parse_expression(self);
+            node->data.node_return.return_expr = return_expr;
+         }
+         else
+         {
+            node->data.node_return.return_expr = NULL;
+         }
+
+         parser_assert(self, StatementEnd);
+         parser_advance(self);
+      }
       else
       {
          break;
@@ -2169,7 +2169,6 @@ debug_graphviz_node(struct Node* node, FILE *file)
    }
    else if(node->kind == NodeElse)
    {
-      printf("aha\n");
       char text[256];
       char literal[] = "\n    %lu [label=\"NodeElse: %.*s \"];";
 
@@ -2190,7 +2189,6 @@ debug_graphviz_node(struct Node* node, FILE *file)
    }
    else if(node->kind == NodeFunctionDefinition)
    {
-      printf("aha\n");
       char text[256];
       char literal[] = "\n    %lu [label=\"NodeFunctionDefinition: %.*s %.*s \"];";
 
@@ -2227,10 +2225,8 @@ debug_graphviz_node(struct Node* node, FILE *file)
          ASSERT(child_bytes_written > 0);
       }
    }
-
    else if(node->kind == NodeFunctionArgumentDeclaration)
    {
-      printf("aha\n");
       char text[256];
       char literal[] = "\n    %lu [label=\"NodeFunctionArgumentDeclaration: %.*s %.*s \"];";
 
@@ -2240,10 +2236,27 @@ debug_graphviz_node(struct Node* node, FILE *file)
 
       ASSERT(bytes_written > 0);
       fwrite(text, sizeof(char), bytes_written, file);   
-   }   
+   }
+   else if(node->kind == NodeReturn)
+   {
+      char text[256];
+      char literal[] = "\n    %lu [label=\"NodeReturn: %.*s \"];";
 
-   
-   
+      int bytes_written = snprintf(text, sizeof(text), literal, (uintptr_t*)node,
+                                   (int) node->data.node_return.token_ptr->len, node->data.node_return.token_ptr->value_ptr);
+
+      ASSERT(bytes_written > 0);
+      fwrite(text, sizeof(char), bytes_written, file);
+      
+      char return_expr_text[256];
+      char return_expr_literal[] = "\n    %lu -> %lu;";
+      struct Node* return_expr_node = node->data.node_return.return_expr;
+      int return_expr_node_bytes_written = snprintf(return_expr_text, sizeof(return_expr_text), return_expr_literal, (uintptr_t*)node, (uintptr_t*)return_expr_node);
+      fwrite(return_expr_text, sizeof(char), return_expr_node_bytes_written, file);
+
+      ASSERT(return_expr_node_bytes_written > 0);      
+      debug_graphviz_node(node->data.node_return.return_expr, file);      
+   }   
 }
 
 void

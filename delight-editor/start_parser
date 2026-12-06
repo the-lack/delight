@@ -197,7 +197,6 @@ int math_result = calculate(10, 3, 5); # Should compute 25
 
 int fact_val = factorial(4); # Should compute 24
 
-\\ magic compiler blockade
 
 int max(int x, int y) {
     if (x > y) {
@@ -209,12 +208,13 @@ int max(int x, int y) {
 
 int factorial(int n) {
     if (n <= 1) {
-        return 1;
+        return 1 * 5;
     } else {
         return n * factorial(n - 1);
     }
 }
 
+\\ magic compiler blockade
 
 float final_score = (float)score + bonus - 5.0;
 
