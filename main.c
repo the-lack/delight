@@ -1217,7 +1217,7 @@ parser_create(struct vector* tokens)
 {
    // parser init
    struct Parser*  parser = malloc(sizeof(struct Parser));
-   ASSERT(NULL != parser);;
+   ASSERT(NULL != parser);
 
    parser->tokens = tokens;
 
@@ -2280,6 +2280,33 @@ debug_graphviz(struct Node *root)
    fclose(graphviz_file);
 }
 
+struct CodeGenerator
+{
+   struct Node* ast_root
+};
+
+struct CodeGenerator *
+code_generator_create(struct Node *root)
+{
+   struct CodeGenerator *generator = malloc(sizeof(struct CodeGenerator));
+   ASSERT(NULL != generator);
+   generator->ast_root = root;
+
+   return generator;
+}
+
+void
+code_generator_generate(struct CodeGenerator *generator)
+{
+   fopen("./delight_output.asm", "w");
+}
+
+void
+code_generator_free(struct CodeGenerator *generator)
+{
+   // NOTE/TODO: implement actual free
+}
+
 int
 main(void)
 {
@@ -2331,7 +2358,13 @@ main(void)
 
    debug_graphviz(parser->root_node_ptr);
 
+   // code gen
+   struct CodeGenerator *code_generator = code_generator_create(parser->root_node_ptr);
+   code_generator_generate(code_generator);
+
    // (c)lean(up)
+   code_generator_free(code_generator); // NOTE/TODO: implement actual free
+
    parser_free(); // NOTE/TODO: implement actual free
 
    // NOTE/TODO: parser relies on lexers tokens for certain nodes
