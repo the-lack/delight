@@ -173,19 +173,7 @@ int my_var = add();
 int my_var = add(add(1,2), add(3,4 ));
 print(my_var);
 
-\\ magic compiler blockade
-
-int max(int x, int y) {
-    if (x > y) {
-        return x;
-    } else {
-        return y;
-    }
-}
-
 int highest = max(15, 42);
-
-
 
 int sum_to_n(int n) {
     int total = 0;
@@ -197,8 +185,7 @@ int sum_to_n(int n) {
     return total;
 }
 
-int total_sum = sum_to_n(5); // Should compute 15
-
+int total_sum = sum_to_n(5); # Should compute 15
 
 int calculate(int a, int b, int c) {
     int temp = a * b;
@@ -206,10 +193,19 @@ int calculate(int a, int b, int c) {
     return final_val;
 }
 
+int math_result = calculate(10, 3, 5); # Should compute 25
 
-int math_result = calculate(10, 3, 5); // Should compute 25
+int fact_val = factorial(4); # Should compute 24
 
+\\ magic compiler blockade
 
+int max(int x, int y) {
+    if (x > y) {
+        return x;
+    } else {
+        return y;
+    }
+}
 
 int factorial(int n) {
     if (n <= 1) {
@@ -219,8 +215,6 @@ int factorial(int n) {
     }
 }
 
-int fact_val = factorial(4); // Should compute 24
 
 float final_score = (float)score + bonus - 5.0;
 
-\\\\ magic compilator blocker \\\
