@@ -1102,8 +1102,8 @@ struct NodeWhile
 
 struct NodeFunctionCall
 {
-   struct Token* identifier_ptr;
-   struct Node*  call_expr;
+   struct Token*  identifier_ptr;
+   struct vector* list_of_arguments_expr;
 };
 
 struct NodeFunctionDefinition
@@ -1216,7 +1216,7 @@ parser_create(struct vector* tokens)
 {
    // parser init
    struct Parser*  parser = malloc(sizeof(struct Parser));
-   ASSERT(NULL != parser);
+   ASSERT(NULL != parser);;
 
    parser->tokens = tokens;
 
@@ -1277,7 +1277,8 @@ parser_assert_one_of(struct Parser* self, enum TokenKind *expected_kinds, size_t
          enum TokenKind expected_kind = expected_kinds[i];
          fprintf(stderr, "%s, ", token_kind_to_str(expected_kind));
       }
-
+      // NOTE/TODO: error messages kinda suck, sometimes token_kind_to_str() makes an assertion that
+      // covers up an underlying error
       fprintf
       (
         stderr, "but received '%s' at line %zu, column %zu\n",
@@ -1354,6 +1355,7 @@ parser_accept_one_of(struct Parser* self, enum TokenKind *expected_kinds, size_t
 
 enum TokenKind types[] = { IntegerKeyword, StringKeyword, FloatKeyword, BoolKeyword };
 
+struct Node* parser_parse_function_call(struct Parser* self);
 
 // NOTE: add support for:
 // - parenthesized expressions (2 + 2)
@@ -1381,17 +1383,27 @@ parser_parse_expression(struct Parser* self)
          parser_advance(self);
       }
 
-      parser_assert_one_of(self, expressionable_values, sizeof(expressionable_values));
-      struct Node* expr_node               = node_create();
-      expr_node->kind                      = NodeValue;
-      expr_node->data.node_value.token_ptr = self->current_token;
+      struct Node* expr_node = NULL;
+
+      if(parser_accept(self, Identifier) && parser_accept_lookahead_of(self, 1, ParenOpen))
+      {
+         expr_node = parser_parse_function_call(self);
+      }
+      else
+      {
+         expr_node = node_create();
+         parser_assert_one_of(self, expressionable_values, sizeof(expressionable_values));
+         expr_node->kind                      = NodeValue;
+         expr_node->data.node_value.token_ptr = self->current_token;
+
+         parser_advance(self);
+      }
 
       if(unary_prefix_node != NULL)
       {
          unary_prefix_node->data.node_unary.child = expr_node;
          expr_node = unary_prefix_node;
       }
-      parser_advance(self);
 
       if(ROOT == NULL)
       {
@@ -1587,7 +1599,6 @@ parser_parse_function_definition(struct Parser* self)
 struct Node*
 parser_parse_function_call(struct Parser* self)
 {
-   printf("fn inn\n");
    struct Node* node = node_create();
    node->kind = NodeFunctionCall;
 
@@ -1597,14 +1608,29 @@ parser_parse_function_call(struct Parser* self)
 
    parser_assert(self, ParenOpen);
    parser_advance(self);
-   
-   // NOTE/TODO: implement zero-argument functions, either parser_parse_expression has to
-   // or in here. maybe some sort of default "unit" rust-like bs (hopefully not)
-   struct Node* call_expr = parser_parse_expression(self);
-   node->data.node_function_call.call_expr = call_expr;
 
-   parser_assert(self, ParenClose);
-   parser_advance(self);
+   node->data.node_function_call.list_of_arguments_expr = vector_create(sizeof(struct Node*));
+   
+   if(parser_accept(self, ParenClose))
+   {
+      parser_advance(self);
+      return node;
+   }
+   else
+   {
+      while(true)
+      {
+         struct Node* arg_call_expr = parser_parse_expression(self);
+
+         void* ptr_to_node_ptr = &arg_call_expr;
+         vector_append(node->data.node_function_call.list_of_arguments_expr, ptr_to_node_ptr);
+
+         if(parser_accept(self, ParenClose)) { parser_advance(self); break; }
+
+         parser_assert(self, Comma);
+         parser_advance(self);         
+      } 
+   }
 
    return node;
 }
@@ -1750,7 +1776,6 @@ parser_parse_scope(struct Parser *self)
       }
       else if(parser_accept(self, Identifier) && parser_is_next(self, ParenOpen))
       {
-         printf("fn\n");
          node = parser_parse_function_call(self);
          parser_assert(self, StatementEnd);
          parser_advance(self);
@@ -1896,16 +1921,20 @@ debug_graphviz_node(struct Node* node, FILE *file)
       ASSERT(bytes_written > 0);
       fwrite(text, sizeof(char), bytes_written, file);
 
-      debug_graphviz_node(node->data.node_function_call.call_expr, file);
-      char call_expr_text[256];
-      char call_expr_literal[] = "\n    %lu -> %lu;";
+      for(size_t i = 0; i < node->data.node_function_call.list_of_arguments_expr->element_count; i++)
+      {
+         struct Node* scope_child_node = *((struct Node**)vector_get(node->data.node_function_call.list_of_arguments_expr, i));
+         debug_graphviz_node(scope_child_node, file);
 
-      struct Node* call_expr_node = node->data.node_function_call.call_expr;
-      int call_expr_bytes_written = snprintf(call_expr_text, sizeof(call_expr_text), call_expr_literal, (uintptr_t*)node, (uintptr_t*)call_expr_node);
+         char child_text[256];
+         char child_literal[] = "\n    %lu -> %lu;";
 
-      fwrite(call_expr_text, sizeof(char), call_expr_bytes_written, file);
+         int child_bytes_written = snprintf(child_text, sizeof(child_text), child_literal, (uintptr_t*)node, (uintptr_t*)scope_child_node);
 
-      ASSERT(call_expr_bytes_written > 0);
+         fwrite(child_text, sizeof(char), child_bytes_written, file);
+
+         ASSERT(child_bytes_written > 0);
+      }      
    }   
    else if(node->kind == NodeVariableRebind)
    {
