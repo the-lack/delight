@@ -1,0 +1,45 @@
+Lexer is somewhat done, parser is somewhat done.
+
+Typechecking and codegen are left. Typechecking will be done later. It's codegen then.
+
+We have AST, it's root.
+
+The root needs to be traversed.
+The root will always be a module scope (maybe at some point there can be main() function as the entrypoint, but not sure).
+
+There needs to be some amount of stack memory allocated, which OS does for you.
+
+My compiler could generate ASM directly and then use some established ASM+linker (like GAS) to construct an executable. Later i can write my own assembler.
+
+Let's say there's:
+
+*
+int abc = 1;
+
+abc = abc + 2;
+*
+
+
+there will be 1) variable bind 2) variable rebind.
+
+there could be a bytecode representation.
+bytecode representation should be probably linear (ASM-like), maybe with some procedure definitions and jumping but that's it.
+
+func:
+*
+int add(int a, int b)
+{
+	int result = a + b;
+
+	return result;
+}
+
+int main()
+{
+	int c = add(1, 2):
+	int d = add(c, c);
+	d = add(d, d);
+
+	return 0;
+}
+*
