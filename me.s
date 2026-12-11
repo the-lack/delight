@@ -24,7 +24,7 @@ elements_count:
         .quad (. - elements) / 8 # bytes
 
 index:
-        .quad 0
+        .quad -1
         
 counts:
         .zero 2 * 999 # no 4 digit nums
@@ -42,29 +42,41 @@ _start:
         # 4) iterate over all shorts in COUNTS, save that offset to register
 
         pushq $10 # index of 0 in string
-
-        leaq elements(%rip), %rdi     # we store elements pointer to rdi, elements(%rip) is anti-PIE trick
         movq  index, %rcx             # we saved index number (value) to rcx
-                                      
-        # rax -> first element
+
+restart:
+        leaq elements(%rip), %rdi     # we store elements pointer to rdi, elements(%rip) is anti-PIE trick
+        movq   $10, (%rsp)
+        addq   $1, %rcx                # increment
         movq  (%rdi, %rcx, 8), %rax   # now we access element at N and load it to rax, (divisor reg too btw)
 
+
+        # cmpq $elements_count, %rcx
+        # jne repeat
+        # jmp repeat
+
+
+        # jmp repeat
+
+
 repeat:
-        # rcx -> 10 - divisor
-        movq $10, %rcx
-        # dl (8 bit bottom of dx/edx/rdx) -> modulo of rax / rcx
-        divq %rcx
+        # r8 -> 10 - divisor
+        movq $10, %r8
+        # dl (8 bit bottom of dx/edx/rdx) -> modulo of rax / r8
+        divq %r8
         # dl -> '0' (ascii 48) + current dl
         addb $'0', %dl 
 
-        movq (%rsp), %rcx
-        movb %dl, skibidi(, %rcx, 1)  # rdx has remainder. we gotta take it
+        movq (%rsp), %r8
+        movb %dl, skibidi(, %r8, 1)  # rdx has remainder. we gotta take it
 
-        xor %rdx, %rdx
         xor %rdx, %rdx
         subq $1, (%rsp)
         cmpq $0, %rax
         jne repeat
+
+print:
+        pushq %rcx
 
         movq  $1, %rax
         movq  $1, %rdi
@@ -72,6 +84,9 @@ repeat:
         movq  $len, %rdx
         syscall
 
+        popq %rcx
+
+        # jmp restart
 
         # now we gotta do something with element value we saved
         # movq  $elements, %rax
@@ -81,7 +96,7 @@ repeat:
         # movq  $skibidi, %rsi
         # movq  len, %rdx
         # syscall
-
+exit_call:
         movq $60, %rax
         movq  $0, %rdi
         syscall
