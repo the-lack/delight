@@ -1,13 +1,28 @@
 .globl _start
 
+# 00110011
+#
+# 2 ^ 0 * 1 = 1
+# 2 ^ 1 * 1 = 2
+# 2 ^ 2 * 0 = 0
+# 2 ^ 3 * 0 = 0
+# 2 ^ 4 * 1 = 16
+# 2 ^ 5 * 1 = 32
+#
+# 32 + 16 + 1 + 2
+#
+# 32 + 19 = 51
+#
+# 
+
 .data
 
 skibidi:
         .asciz "\ndigit    0\n"
-# len:
-        # .quad . - skibidi
-stuff:
-        .set len, . - skibidi
+len:
+        .quad . - skibidi
+# stuff:
+        # .set len, . - skibidi
 
 int_position:
         .quad 6
@@ -34,6 +49,32 @@ counts:
                 
 .text
 
+ascify:
+        # clean up registers
+        xor  %rax,  %rax
+        xor  %rdx,  %rdx
+        xor  %rdi,  %rdi
+        xor  %r8,   %r8
+
+        movq  $10, %r8    # save divisor
+        popq  %rax       # pull number to be ascified into RAX
+        pushq $0         # make an index
+
+actual_loop:
+        divq %r8
+
+        addb  $'0', %dl    # ascify (remainder) last digit
+        popq  %rdi         # pull the num_ascii index to rdi
+        movb  %dl, num_ascii(, %rdi, 1)
+        inc   %rdi
+        pushq %rdi
+        xor   %rdi, %rdi
+        xor   %rdx, %rdx
+
+        cmpq $0, %rax
+        jne actual_loop
+        jmp print
+
 _start:
         # save default index to register X
         # 1) access element N by adding elements + index * size (8 cuz quad)
@@ -41,50 +82,63 @@ _start:
         # 3) if index == element_count - 1 then finish else jump to 1)
         # 4) iterate over all shorts in COUNTS, save that offset to register
 
-        pushq $10 # index of 0 in string
-        movq  index, %rcx             # we saved index number (value) to rcx
+        # initialize variables
+        xor   %rax, %rax
+        # pushq $0                     # element_index
+        # leaq  elements(%rip), %rax   # elements_ptr
 
-restart:
-        leaq elements(%rip), %rdi     # we store elements pointer to rdi, elements(%rip) is anti-PIE trick
-        movq   $10, (%rsp)
-        addq   $1, %rcx                # increment
-        movq  (%rdi, %rcx, 8), %rax   # now we access element at N and load it to rax, (divisor reg too btw)
+        pushq $123
+
+        jmp ascify
+back:
+        
+
+# element_to_ascii:
+        # transform it to ascii
+
+        # jmp element_to_ascii
 
 
-        # cmpq $elements_count, %rcx
-        # jne repeat
-        # jmp repeat
+        
+#         leaq elements(%rip), %rdi     # we store elements pointer to rdi, elements(%rip) is anti-PIE trick
+#         movq   $10, (%rsp)
+#         addq   $1, %rcx                # increment
+#         movq  (%rdi, %rcx, 8), %rax   # now we access element at N and load it to rax, (divisor reg too btw)
 
 
-        # jmp repeat
+#         # cmpq $elements_count, %rcx
+#         # jne repeat
+#         # jmp repeat
 
 
-repeat:
-        # r8 -> 10 - divisor
-        movq $10, %r8
-        # dl (8 bit bottom of dx/edx/rdx) -> modulo of rax / r8
-        divq %r8
-        # dl -> '0' (ascii 48) + current dl
-        addb $'0', %dl 
+#         # jmp repeat
 
-        movq (%rsp), %r8
-        movb %dl, skibidi(, %r8, 1)  # rdx has remainder. we gotta take it
 
-        xor %rdx, %rdx
-        subq $1, (%rsp)
-        cmpq $0, %rax
-        jne repeat
+# repeat:
+#         # r8 -> 10 - divisor
+#         movq $10, %r8
+#         # dl (8 bit bottom of dx/edx/rdx) -> modulo of rax / r8
+#         divq %r8
+#         # dl -> '0' (ascii 48) + current dl
+#         addb $'0', %dl 
+
+#         movq (%rsp), %r8
+#         movb %dl, skibidi(, %r8, 1)  # rdx has remainder. we gotta take it
+
+#         xor %rdx, %rdx
+#         subq $1, (%rsp)
+#         cmpq $0, %rax
+#         jne repeat
 
 print:
-        pushq %rcx
 
         movq  $1, %rax
         movq  $1, %rdi
-        movq  $skibidi, %rsi
+        movq  skibidi(%rip), %rsi
         movq  $len, %rdx
         syscall
 
-        popq %rcx
+        # popq %rcx
 
         # jmp restart
 
@@ -100,3 +154,5 @@ exit_call:
         movq $60, %rax
         movq  $0, %rdi
         syscall
+
+
