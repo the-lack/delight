@@ -1,5 +1,8 @@
 .globl _start
 
+# TODO
+# ( ) make it iterate over all numbers?
+
 # 00110011
 #
 # 2 ^ 0 * 1 = 1
@@ -58,7 +61,7 @@ ascify:
 
         movq  $10, %r8    # save divisor
         popq  %rax       # pull number to be ascified into RAX
-        pushq $0         # make an index
+        pushq $3         # make an index, all numbers are 3 digit
 
 actual_loop:
         divq %r8
@@ -66,14 +69,16 @@ actual_loop:
         addb  $'0', %dl    # ascify (remainder) last digit
         popq  %rdi         # pull the num_ascii index to rdi
         movb  %dl, num_ascii(, %rdi, 1)
-        inc   %rdi
+        dec   %rdi
         pushq %rdi
         xor   %rdi, %rdi
         xor   %rdx, %rdx
 
         cmpq $0, %rax
         jne actual_loop
-        jmp print
+
+        addq $8, %rsp # drop the index
+        jmp back
 
 _start:
         # save default index to register X
@@ -84,13 +89,21 @@ _start:
 
         # initialize variables
         xor   %rax, %rax
-        # pushq $0                     # element_index
+        pushq $0                     # element_index
+
+        popq %rax
         # leaq  elements(%rip), %rax   # elements_ptr
 
-        pushq $123
+        pushq elements(,%rax, 8)
 
+        # pushq (%rax)
+
+        # movb  %dl, num_ascii(, %rdi, 1)
         jmp ascify
 back:
+
+        # jmp
+        # inc
         
 
 # element_to_ascii:
@@ -134,8 +147,8 @@ print:
 
         movq  $1, %rax
         movq  $1, %rdi
-        movq  skibidi(%rip), %rsi
-        movq  $len, %rdx
+        leaq  num_ascii(%rip), %rsi
+        movq  len(%rip), %rdx
         syscall
 
         # popq %rcx
