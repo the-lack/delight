@@ -21,7 +21,7 @@
 .data
 
 skibidi:
-        .asciz "\ndigit    0\n"
+        .asciz "\ndigit  000\n"
 len:
         .quad . - skibidi
 # stuff:
@@ -61,14 +61,14 @@ ascify:
 
         movq  $10, %r8    # save divisor
         popq  %rax       # pull number to be ascified into RAX
-        pushq $3         # make an index, all numbers are 3 digit
+        pushq $10         # make an index, all numbers are 3 digit
 
 actual_loop:
         divq %r8
 
         addb  $'0', %dl    # ascify (remainder) last digit
         popq  %rdi         # pull the num_ascii index to rdi
-        movb  %dl, num_ascii(, %rdi, 1)
+        movb  %dl, skibidi(, %rdi, 1)
         dec   %rdi
         pushq %rdi
         xor   %rdi, %rdi
@@ -89,80 +89,37 @@ _start:
 
         # initialize variables
         xor   %rax, %rax
-        pushq $0                     # element_index
-
+        pushq $-1                     # element_index
         popq %rax
-        # leaq  elements(%rip), %rax   # elements_ptr
+loop:
+        inc %rax
+        pushq %rax
 
         pushq elements(,%rax, 8)
-
-        # pushq (%rax)
-
-        # movb  %dl, num_ascii(, %rdi, 1)
         jmp ascify
+
 back:
-
-        # jmp
-        # inc
-        
-
-# element_to_ascii:
-        # transform it to ascii
-
-        # jmp element_to_ascii
-
-
-        
-#         leaq elements(%rip), %rdi     # we store elements pointer to rdi, elements(%rip) is anti-PIE trick
-#         movq   $10, (%rsp)
-#         addq   $1, %rcx                # increment
-#         movq  (%rdi, %rcx, 8), %rax   # now we access element at N and load it to rax, (divisor reg too btw)
-
-
-#         # cmpq $elements_count, %rcx
-#         # jne repeat
-#         # jmp repeat
-
-
-#         # jmp repeat
-
-
-# repeat:
-#         # r8 -> 10 - divisor
-#         movq $10, %r8
-#         # dl (8 bit bottom of dx/edx/rdx) -> modulo of rax / r8
-#         divq %r8
-#         # dl -> '0' (ascii 48) + current dl
-#         addb $'0', %dl 
-
-#         movq (%rsp), %r8
-#         movb %dl, skibidi(, %r8, 1)  # rdx has remainder. we gotta take it
-
-#         xor %rdx, %rdx
-#         subq $1, (%rsp)
-#         cmpq $0, %rax
-#         jne repeat
-
-print:
-
         movq  $1, %rax
         movq  $1, %rdi
-        leaq  num_ascii(%rip), %rsi
+        leaq  skibidi(%rip), %rsi
         movq  len(%rip), %rdx
         syscall
 
-        # popq %rcx
+        popq %rax
+        cmpq $3, %rax
 
-        # jmp restart
+        jne loop
+        # je exit_call
 
-        # now we gotta do something with element value we saved
-        # movq  $elements, %rax
-        # movq  $0, %rcx
-        # movq  elements, %rax
-        # movq  $1, %rdi
-        # movq  $skibidi, %rsi
-        # movq  len, %rdx
-        # syscall
+# print:
+
+#         movq  $1, %rax
+#         movq  $1, %rdi
+#         leaq  skibidi(%rip), %rsi
+#         movq  len(%rip), %rdx
+#         syscall
+        # jmp back
+
 exit_call:
         movq $60, %rax
         movq  $0, %rdi
