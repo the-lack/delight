@@ -1,0 +1,10 @@
+- things in most_repeated are always 3 zeros
+
+this means:
+	- saving is wrong
+	or
+	- or savings is not properly executed
+	or
+	- or condition never fires
+
+

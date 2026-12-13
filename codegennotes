@@ -43,3 +43,13 @@ int main()
 	return 0;
 }
 *
+
+There are multiple divisions in compiler world:
+- 32 bit vs 64 bit
+- RISC vs CISC
+- ARM vs x86
+- using C calling conventions vs not
+- at&t vs intel syntax
+- architecture-specific instructions (e.g. .lcomm)
+- executable formats - COFF vs ELF vs PE
+- PIE
