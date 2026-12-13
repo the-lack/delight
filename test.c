@@ -21,3 +21,41 @@ int main(void) {
   int abc = add_one_if_even(1);
   abc = add_one_if_even(abc);
 }
+
+/*
+
+%rsp = %rbp
+%edi = $1
+%eax = $1
+
+add_one_if_even
+------------------
+return address
+-
+rbp value
+- %rbp^
+$1        // result variable?
+-
+4b empty
+-
+4b empty
+-
+4b empty
+-
+$1
+-
+4b empty
+- %rsp^
+
+------------------
+
+
+%rbp
+is_even
+------------------
+return address
+-
+
+------------------
+
+*/

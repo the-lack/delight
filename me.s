@@ -7,6 +7,8 @@
 # top 3 largest numbers (offsets): 138, 464, 550 
 # counts -> counts + [num value]: increment by 1
 #
+#
+# ( ) make ascify generic
 # 
 
 .data
