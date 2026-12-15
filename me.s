@@ -58,13 +58,12 @@ write_to_stdout:/*(ptr64 str_ptr, int64 str_len)*/
         ret
 
 ascify:/*(int64 number_itself, ptr64 str_ptr, int64 max_str_len)*/
-        xor  %rdx,  %rdx
-        xor  %rdi,  %rdi
-        xor  %r8,   %r8
+        pushq %rbp
+        movq  %rsp, %rbp
 
-        movq  $10, %r8    # save divisor
-        popq  %rax        # pull number to be ascified into RAX
-        pushq $10         # make an index, all numbers are 3 digit
+        movq   $10, %r8    # save divisor
+        movq  %rdi, %rax   # pull number to be ascified into RAX
+        pushq $10          # make an index, all numbers are 3 digit
 
 actual_loop:
         divq %r8
@@ -81,15 +80,15 @@ actual_loop:
         jne actual_loop
 
         addq $8, %rsp # drop the index
-        jmp back
+
+        leave
+        ret
 
 _start:
         movq $-1, %rax
 loop:
         inc %rax
         pushq %rax
-
-        pushq elements(,%rax, 8)
 
         # compare with top 3
         movq elements(,%rax, 8), %rdi  # %rdi holds the value e.g. 353
@@ -140,8 +139,9 @@ continue:
         xor %r14, %r14
         xor %r15, %r15
         # compare with top 3 end
-        
-        jmp ascify
+
+        movq elements(,%rax, 8), %rdi
+        call ascify
 
 back:
         leaq  skibidi(%rip), %rdi
