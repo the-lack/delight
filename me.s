@@ -60,6 +60,7 @@ write_to_stdout:/*(ptr64 str_ptr, int64 str_len)*/
 ascify:/*(int64 number_itself, ptr64 str_ptr, int64 max_str_len)*/
         pushq %rbp
         movq  %rsp, %rbp
+        # movq  %rsi, %rbp
 
         movq   $10, %r8    # save divisor
         movq  %rdi, %rax   # pull number to be ascified into RAX
@@ -70,7 +71,7 @@ actual_loop:
 
         addb  $'0', %dl    # ascify (remainder) last digit
         popq  %rdi         # pull the num_ascii index to rdi
-        movb  %dl, skibidi(, %rdi, 1)
+        movb  %dl, (%rsi, %rdi, 1)
         dec   %rdi
         pushq %rdi
         xor   %rdi, %rdi
@@ -141,6 +142,7 @@ continue:
         # compare with top 3 end
 
         movq elements(,%rax, 8), %rdi
+        leaq      skibidi(%rip), %rsi
         call ascify
 
 back:
