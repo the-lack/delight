@@ -9,6 +9,9 @@
 #
 #
 # ( ) make ascify generic
+# ( ) print the top 3 numbers
+# ( ) multiply top 3 numbers
+# ( ) display the output result
 # 
 
 .data
@@ -38,6 +41,20 @@ elements_iterations:
 
                 
 .text
+write_to_stdout:
+        pushq %rbp
+	movq  %rsp, %rbp
+
+        movq %rsi, %rdx # string length load
+        movq %rdi, %rsi # string pointer load
+
+        movq  $1, %rax  # 'write' sys call
+        movq  $1, %rdi  # stdout file descriptor
+
+        syscall
+
+        leave
+        ret 
 
 ascify:
         # clean up registers
@@ -143,12 +160,9 @@ continue:
         jmp ascify
 
 back:
-        # stdout write
-        movq  $1, %rax
-        movq  $1, %rdi
-        leaq  skibidi(%rip), %rsi
-        movq  len(%rip), %rdx
-        syscall
+        leaq  skibidi(%rip), %rdi
+        movq  len(%rip), %rsi
+        call write_to_stdout
 
         popq %rax
         cmpq elements_iterations, %rax
