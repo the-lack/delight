@@ -57,16 +57,17 @@ write_to_stdout:/*(ptr64 str_ptr, int64 str_len)*/
         leave
         ret
 
-ascify:/*(int64 number_itself, ptr64 str_ptr, int64 max_str_len)*/
+ascify:/*(int64 number_itself, ptr64 str_ptr, int64 index_of_last_digit_placement)*/
         pushq %rbp
         movq  %rsp, %rbp
-        # movq  %rsi, %rbp
 
         movq   $10, %r8    # save divisor
         movq  %rdi, %rax   # pull number to be ascified into RAX
-        pushq $10          # make an index, all numbers are 3 digit
+        pushq %rdx         # make an index, all numbers are 3 digit
+
 
 actual_loop:
+        xor   %rdx, %rdx # cleanup before divq that pulls %rdx as top 64b
         divq %r8
 
         addb  $'0', %dl    # ascify (remainder) last digit
@@ -75,7 +76,6 @@ actual_loop:
         dec   %rdi
         pushq %rdi
         xor   %rdi, %rdi
-        xor   %rdx, %rdx
 
         cmpq $0, %rax
         jne actual_loop
@@ -143,6 +143,7 @@ continue:
 
         movq elements(,%rax, 8), %rdi
         leaq      skibidi(%rip), %rsi
+        movq                $10, %rdx
         call ascify
 
 back:
