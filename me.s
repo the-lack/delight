@@ -107,6 +107,18 @@ loop:
         movq (%r15, %r10, 8), %r13     # r13  holds counts[value[1]] of most_repeated
         movq (%r15, %r11, 8), %r14     # r14  holds counts[value[2]] of most_repeated
 
+        # bug: the value is not moved down
+        # e.g.:
+        # most_repeated[0] = 10
+        # most_repeated[1] = 9
+        # most_repeated[2] = 8
+        #
+        # when elements[current_index] is 11, then most_repeated[0] gets replaced which creates:
+        # most_repeated[0] = 11 <- where's our 10? should be moved to index[1]
+        # most_repeated[1] = 9
+        # most_repeated[2] = 8
+        #
+        # for this set of values it works. in other cases, it wouldn't.
         cmpq %r12, (%rdx)
         jnbe replace0
         cmpq %r13, (%rdx)
