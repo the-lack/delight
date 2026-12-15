@@ -41,7 +41,8 @@ elements_iterations:
 
                 
 .text
-write_to_stdout:
+
+write_to_stdout:/*(ptr64 str_ptr, int64 str_len)*/
         pushq %rbp
 	movq  %rsp, %rbp
 
@@ -54,17 +55,15 @@ write_to_stdout:
         syscall
 
         leave
-        ret 
+        ret
 
-ascify:
-        # clean up registers
-        xor  %rax,  %rax
+ascify:/*(int64 number_itself, ptr64 str_ptr, int64 max_str_len)*/
         xor  %rdx,  %rdx
         xor  %rdi,  %rdi
         xor  %r8,   %r8
 
         movq  $10, %r8    # save divisor
-        popq  %rax       # pull number to be ascified into RAX
+        popq  %rax        # pull number to be ascified into RAX
         pushq $10         # make an index, all numbers are 3 digit
 
 actual_loop:
@@ -85,16 +84,7 @@ actual_loop:
         jmp back
 
 _start:
-        # save default index to register X
-        # 1) access element N by adding elements + index * size (8 cuz quad)
-        # 2) take value of element N, access counter unedr (2 (short) * N) and increment it by 1
-        # 3) if index == element_count - 1 then finish else jump to 1)
-        # 4) iterate over all shorts in COUNTS, save that offset to register
-
-        # initialize variables
-        xor   %rax, %rax
-        pushq $-1                     # element_index
-        popq %rax
+        movq $-1, %rax
 loop:
         inc %rax
         pushq %rax
@@ -105,23 +95,17 @@ loop:
         movq elements(,%rax, 8), %rdi  # %rdi holds the value e.g. 353
         incq  counts(,%rdi, 8)         # counts[353] gets increment
 
-        # what do we need to compare? like actually.
-        # most_repeated[0/1/2] will hold the value (offset) like 353
-        # at counts[most_repeated[0/1/2]] there should be a count
-        # 
-        # we need to compare two counts for [0/1/2] and if current is bigger
-        # then most_repeated is overwritten at index
         leaq counts(%rip), %r15        # base count address    - %r15
         leaq counts(,%rdi, 8), %rdx    # current count address - %rdx
         leaq most_repeated(%rip), %rbx # current top 1 address - %rbx
 
-        movq (%rbx), %r9    # r9  holds value[0] of most_repeated
-        movq 8(%rbx), %r10  # r10 holds value[1] of most_repeated
-        movq 16(%rbx), %r11 # r11 holds value[2] of most_repeated
+        movq (%rbx), %r9               # r9  holds value[0] of most_repeated
+        movq 8(%rbx), %r10             # r10 holds value[1] of most_repeated
+        movq 16(%rbx), %r11            # r11 holds value[2] of most_repeated
 
-        movq (%r15, %r9, 8), %r12   # r12  holds counts[value[0]] of most_repeated
-        movq (%r15, %r10, 8), %r13  # r13  holds counts[value[1]] of most_repeated
-        movq (%r15, %r11, 8), %r14  # r14  holds counts[value[2]] of most_repeated
+        movq (%r15, %r9, 8), %r12      # r12  holds counts[value[0]] of most_repeated
+        movq (%r15, %r10, 8), %r13     # r13  holds counts[value[1]] of most_repeated
+        movq (%r15, %r11, 8), %r14     # r14  holds counts[value[2]] of most_repeated
 
         cmpq %r12, (%rdx)
         jnbe replace0
@@ -167,16 +151,7 @@ back:
         popq %rax
         cmpq elements_iterations, %rax
 
-        jne loop
-
-
-        # # stdout write
-        # movq  $1, %rax
-        # movq  $1, %rdi
-        # leaq  skibidi(%rip), %rsi
-        # movq  len(%rip), %rdx
-        # syscall
-        
+        jne loop        
 
 exit_call:
         movq $60, %rax
