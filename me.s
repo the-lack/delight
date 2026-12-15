@@ -65,10 +65,10 @@ ascify:/*(int64 number_itself, ptr64 str_ptr, int64 index_of_last_digit_placemen
         movq  %rdi, %rax   # pull number to be ascified into RAX
         pushq %rdx         # make an index, all numbers are 3 digit
 
+    ascify_loop_calculate_next_digit_from_last_index_and_push_to_str:
 
-actual_loop:
-        xor   %rdx, %rdx # cleanup before divq that pulls %rdx as top 64b
-        divq %r8
+        xor   %rdx, %rdx   # cleanup before divq that pulls %rdx as top 64b
+        divq  %r8
 
         addb  $'0', %dl    # ascify (remainder) last digit
         popq  %rdi         # pull the num_ascii index to rdi
@@ -78,7 +78,7 @@ actual_loop:
         xor   %rdi, %rdi
 
         cmpq $0, %rax
-        jne actual_loop
+        jne ascify_loop_calculate_next_digit_from_last_index_and_push_to_str
 
         addq $8, %rsp # drop the index
 
