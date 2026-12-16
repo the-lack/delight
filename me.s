@@ -85,9 +85,40 @@ ascify:/*(int64 number_itself, ptr64 str_ptr, int64 index_of_last_digit_placemen
         leave
         ret
 
+get_list_of_occurences:/*(int64[] arr_ptr, int64 arr_len, int64 biggest_number)*/
+        pushq %rbp
+        movq  %rsp, %rbp
+
+        pushq %rdi # arr_ptr
+        pushq %rsi # arr_len
+        pushq %rdx # biggest_number
+
+        movq   $0, %rcx
+        # i need to allocate 8*biggest_number memory
+        # subq   (%rsp)*8, %rsp
+
+        get_list_of_occurences_loop:
+
+        get_list_of_occurences_loop_end:
+        # get_list_of_occurences        
+
+        # subq 8-4, %rsp
+        
+
+        leave
+        ret
+        # movq  %rsp %rbp
+
+
+get_list_of_occurences_loop:
+
 _start:
+
+get_top_3_most_common_numbers_from_list:
         movq $-1, %rax
-loop:
+
+        get_top_3_most_common_numbers_from_list_loop_over_numbers:
+
         inc %rax
         pushq %rax
 
@@ -166,7 +197,7 @@ back:
         popq %rax
         cmpq elements_iterations, %rax
 
-        jne loop        
+        jne get_top_3_most_common_numbers_from_list_loop_over_numbers
 
 exit_call:
         movq $60, %rax
