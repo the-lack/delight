@@ -85,32 +85,49 @@ ascify:/*(int64 number_itself, ptr64 str_ptr, int64 index_of_last_digit_placemen
         leave
         ret
 
-get_list_of_occurences:/*(int64[] arr_ptr, int64 arr_len, int64 biggest_number)*/
+# ( ) could dynamically allocate and reallocate memory to avoid knowledge of biggest_number
+get_list_of_occurences:/*(int64[] arr_ptr, int64 arr_len, int64[] occurences, int64 occurences_len)*/
         pushq %rbp
         movq  %rsp, %rbp
 
-        pushq %rdi # arr_ptr
-        pushq %rsi # arr_len
-        pushq %rdx # biggest_number
+        pushq %rdi       # arr_ptr
+        pushq %rsi       # arr_len
+        pushq %rdx       # occurences
+        pushq %rcx       # occurences_len
 
-        movq   $0, %rcx
+        movq  $0, %rax   # index
+        # biggest_number
+        # pushq %rdx # biggest_number
         # i need to allocate 8*biggest_number memory
-        # subq   (%rsp)*8, %rsp
+        # subq   8*(%rsp), %rsp
+        # shlq   (%rsp), %rsp
 
         get_list_of_occurences_loop:
+        # TODO: ( ) if occurences len - 1 bigger than current number then error somehow
+
+        leaq  16(%rsp), %rsi
+        movq    (%rsi), %rsi
+        cmpq  %rax, %rsi
+
+        # if current index (%rax) >= arr_len
+        je get_list_of_occurences_loop_end
+
+
+        movq (%rdi, %rax, 8), %r8  # current_number_ptr
+        movq           (%r8), %rsi # current_number
+
+        movq (%rdi, %rsi, 8), %r11 # current_number_occurence_count_ptr
+        movq          (%r11), %rcx # current_number_occurence_count
+
+        incq (%rdi)
+        incq (%rax)
 
         get_list_of_occurences_loop_end:
-        # get_list_of_occurences        
-
-        # subq 8-4, %rsp
-        
 
         leave
         ret
-        # movq  %rsp %rbp
 
-
-get_list_of_occurences_loop:
+get_list_of_occurences_end:
 
 _start:
 
