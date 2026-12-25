@@ -86,40 +86,41 @@ ascify:/*(int64 number_itself, ptr64 str_ptr, int64 index_of_last_digit_placemen
         ret
 
 # ( ) could dynamically allocate and reallocate memory to avoid knowledge of biggest_number
-get_list_of_occurences:/*(int64[] arr_ptr, int64 arr_len, int64[] occurences, int64 occurences_len)*/
+get_list_of_occurences:/*(int64[] arr_ptr, int64 arr_len, int64[] occurences_arr_ptr, int64 occurences_len)*/
         pushq %rbp
         movq  %rsp, %rbp
 
-        pushq %rdi       # arr_ptr
-        pushq %rsi       # arr_len
-        pushq %rdx       # occurences
-        pushq %rcx       # occurences_len
+        pushq %rdi       # 24 arr_ptr
+        pushq %rsi       # 16 arr_len
+        pushq %rdx       # 8  occurences_arr_ptr
+        pushq %rcx       # 0  occurences_len
 
-        movq  $0, %rax   # index
-        # biggest_number
-        # pushq %rdx # biggest_number
-        # i need to allocate 8*biggest_number memory
-        # subq   8*(%rsp), %rsp
-        # shlq   (%rsp), %rsp
+        movq  $0, %rax   # zeroing out index
+
+        zero_out_occurences_arr:
+
+                leaq (%rdi, %rax, 8), %r8
+                movq              $0, (%r8)
+
+        zero_out_occurences_arr_end:
+
+        movq  $0, %rax   # counting occurences index
 
         get_list_of_occurences_loop:
         # TODO: ( ) if occurences len - 1 bigger than current number then error somehow
 
         leaq  16(%rsp), %rsi
         movq    (%rsi), %rsi
-        cmpq  %rax, %rsi
-
-        # if current index (%rax) >= arr_len
+        cmpq      %rax, %rsi
+        # if current index (%rax) == arr_len (%rsi)
         je get_list_of_occurences_loop_end
-
 
         movq (%rdi, %rax, 8), %r8  # current_number_ptr
         movq           (%r8), %rsi # current_number
 
-        movq (%rdi, %rsi, 8), %r11 # current_number_occurence_count_ptr
+        movq (%rdx, %rsi, 8), %r11 # current_number_occurence_count_ptr
         movq          (%r11), %rcx # current_number_occurence_count
 
-        incq (%rdi)
         incq (%rax)
 
         get_list_of_occurences_loop_end:
