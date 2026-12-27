@@ -1,0 +1,44 @@
+dirty notes.
+
+there's assembly.
+
+assembly has differents kinds of syntaxes. one of them is at&t.
+assembly files usually have a .s extension.
+
+after writing code in assembly, assembler runs.
+in this case - gnu assembler (gas).
+
+gnu assembler transforms given assembly file into an object file, that is - an ELF file.
+it could also be a COFF file, Mach-O, SOM file.
+
+later linker takes that file (ELF file) and transforms it to a new file - also an ELF file.
+
+ELF file can represent multiple things
+- executable files
+- relocatable object files
+- core files
+- shared objects
+- others
+
+
+ELF executable (one of many kinds) file consists of:
+- ELF header (placed at offset 0 of the file)
+- program header table and/or section header table (offsets to those are defined in the ELF header)
+
+
+
+1) what happens during the linkers transformation process:
+
+2) why the hell can't I run an .o file if there are no external references?
+   what else does it do outside resolving external references?
+
+3) what are BFD utils. what is a BFD file. why is it needed?
+
+4) how is endianness resolved? how do we make sure that e.g. SHL instruction works properly? or 32 vs 64bit.
+
+5) what is the structure of an ELF file?
+
+6) what is the DWARF format?
+
+
+

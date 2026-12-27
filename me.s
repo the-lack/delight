@@ -30,15 +30,14 @@ elements:
 elements_iterations:
         .quad (. - elements) / 8 - 1 # bytes
 
- counts:
+counts:
         .fill /*count=*/999, /*size=*/8, /*default_value=*/0
 
- most_repeated:
+most_repeated:
         .fill /*count=*/3, /*size=*/8, /*default_value=*/0
 
 .section .bss
         .lcomm num_ascii, 64
-
                 
 .text
 
@@ -143,6 +142,12 @@ get_top_3_most_common_numbers_from_list:
         # compare with top 3
         movq elements(,%rax, 8), %rdi  # %rdi holds the value e.g. 353
         incq  counts(,%rdi, 8)         # counts[353] gets increment
+
+        # not sure how counts here works.
+        # counts is a label. it points to a data section.
+        #
+        # what are labels -> that's the first question that should be asked
+        
 
         leaq counts(%rip), %r15        # base count address    - %r15
         leaq counts(,%rdi, 8), %rdx    # current count address - %rdx
