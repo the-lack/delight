@@ -40,5 +40,41 @@ ELF executable (one of many kinds) file consists of:
 
 6) what is the DWARF format?
 
+# 32 vs 64 bit addressingA
 
+1) limitations of accessing RAM on 32 bit vs 64 bit memory
 
+2) AWE
+
+3) PAE
+
+4) how did 16-bit intel 8086 cope with accessing more than 64Kb (2^16/1024) of memory (up to 1 Mb)? how did it differ from bank switching?
+
+5) https://stackoverflow.com/questions/73110113/how-lea-and-48-bit-addressing-works-x86-64-and-confusion-with-57-bit-address
+
+6) https://stackoverflow.com/questions/6716946/why-do-x86-64-systems-have-only-a-48-bit-virtual-address-space/6716976#6716976
+
+7) https://stackoverflow.com/questions/10810203/what-is-the-fs-gs-register-intended-for
+
+8) Kilobyte vs Kibibyte
+
+9) segments / sections. x86 segmentation. CS, DS, SS, ES, FS, GS
+
+10) linear, virtual, physical, logical address
+   - logical address  = POV of the program being executed
+   - physical address = numerical address of a location in physical memory/register of mem-mapped io device
+   - virtual address  = 
+
+11) paging
+
+12) multics os
+
+13) mikrokernels
+
+14) x86 memory model, https://en.wikipedia.org/wiki/X86_memory_models
+
+15) memory bus, memory management unit (MMU), address translator
+
+16) https://en.wikipedia.org/wiki/Glossary_of_computer_hardware_terms#Computer_memory_architecture
+
+17) utilizing all hardware memory from os perspective (raw disk, disk as swap, ram)
