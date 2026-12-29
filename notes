@@ -63,7 +63,7 @@ ELF executable (one of many kinds) file consists of:
 10) linear, virtual, physical, logical address
    - logical address  = POV of the program being executed
    - physical address = numerical address of a location in physical memory/register of mem-mapped io device
-   - virtual address  = 
+   - virtual address  = OS maps physical address to virtual address, exposes the latter to processes
 
 11) paging
 
@@ -78,3 +78,22 @@ ELF executable (one of many kinds) file consists of:
 16) https://en.wikipedia.org/wiki/Glossary_of_computer_hardware_terms#Computer_memory_architecture
 
 17) utilizing all hardware memory from os perspective (raw disk, disk as swap, ram)
+
+Last read: TLBs:
+- https://en.wikipedia.org/wiki/Translation_lookaside_buffer#TLB-miss_handling
+- https://en.wikipedia.org/wiki/Single_address_space_operating_system
+- https://en.wikipedia.org/wiki/Flat_memory_model
+- https://en.wikipedia.org/wiki/Control_register#CR3
+- https://en.wikipedia.org/wiki/Content-addressable_memory
+- https://en.wikipedia.org/wiki/Copy-on-write
+- https://en.wikipedia.org/wiki/Demand_paging
+
+- https://en.wikipedia.org/wiki/Virtual_address_space
+- https://en.wikipedia.org/wiki/Page_fault
+- https://en.wikipedia.org/wiki/Page_(computer_memory)
+- https://en.wikipedia.org/wiki/Memory_bank
+- https://en.wikipedia.org/wiki/Memory_paging
+- https://en.wikipedia.org/wiki/Page_table
+- https://en.wikipedia.org/wiki/Memory_segmentation
+
+- 4kb page size is obsolete: https://u.cs.biu.ac.il/~wisemay/iri2009.pdf
