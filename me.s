@@ -114,13 +114,13 @@ get_list_of_occurences:/*(int64[] arr_ptr, int64 arr_len, int64[] occurences_arr
         # if current index (%rax) == arr_len (%rsi)
         je get_list_of_occurences_loop_end
 
-        movq (%rdi, %rax, 8), %r8  # current_number_ptr
+        leaq (%rdi, %rax, 8), %r8  # current_number_ptr
         movq           (%r8), %rsi # current_number
 
         movq (%rdx, %rsi, 8), %r11 # current_number_occurence_count_ptr
-        movq          (%r11), %rcx # current_number_occurence_count
+        leaq          (%r11), %rcx # current_number_occurence_count
 
-        incq (%rax)
+        incq %rax
 
         get_list_of_occurences_loop_end:
 
@@ -130,6 +130,54 @@ get_list_of_occurences:/*(int64[] arr_ptr, int64 arr_len, int64[] occurences_arr
 get_list_of_occurences_end:
 
 _start:
+        pushq %rbp
+        movq  %rsp, %rbp
+
+        subq  $(999 * 8), %rsp
+
+        leaq  elements(%rip), %rdi        # arr_ptr
+        movq  $elements_iterations, %rsi  # arr_len
+        leaq  (%rsp), %rdx                # occurences_arr_ptr
+        movq  $999, %rcx                  # occurences_len
+
+        /*(int64[] arr_ptr, int64 arr_len, int64[] occurences_arr_ptr, int64 occurences_len)*/        
+        call get_list_of_occurences
+
+        movq $0, %rax
+        movq  %rsp, %rbx
+        movq (%rbx, %rax, 8), %rdx
+
+        pushq %rbx # top 3
+        pushq %rbx # top 2
+        pushq %rbx # top 1
+
+        loop_select_most_common_start:
+
+compare_top1:
+        cmpq (%rsp), %rdx
+        jna compare_top2
+        movq %rdx, (%rsp)
+        jmp comparisons_end
+
+compare_top2:
+        cmpq 8(%rsp), %rdx
+        jna compare_top3
+        movq %rdx, (%rsp)
+        jmp comparisons_end
+compare_top3:
+        cmpq 8(%rsp), %rdx
+        jna comparisons_end
+        movq %rdx, (%rsp)
+
+comparisons_end:
+        
+        incq %rax
+
+        loop_select_most_common_end:
+
+
+        
+        # jmp exit_call
 
 get_top_3_most_common_numbers_from_list:
         movq $-1, %rax
